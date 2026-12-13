@@ -1,14 +1,22 @@
 // Copiloot voor de roadtrip-app. De browser stuurt het gesprek, deze functie vraagt Claude om een antwoord.
 // De tools voert de browser zelf uit op de planning; deze functie geeft alleen de tool-aanroepen door.
-// Instellingen (Azure: Static Web App > Environment variables):
-//   ANTHROPIC_API_KEY  verplicht
-//   CREW_CODE          optioneel: als dit gezet is, moet de app dezelfde code meesturen
+// Instellingen (Azure: Static Web App > Environment variables), via Microsoft Foundry:
+//   ANTHROPIC_FOUNDRY_RESOURCE  naam van de Foundry-resource (ai-roadtrip-2027)
+//   ANTHROPIC_FOUNDRY_API_KEY   sleutel van die resource
+//   CLAUDE_DEPLOYMENT           naam van de deployment (standaard claude-opus-5-5)
+//   CLAUDE_FALLBACK             deployment die het overneemt als het model weigert (standaard claude-opus-4-8)
+// Of rechtstreeks bij Anthropic: ANTHROPIC_API_KEY.
+//   CREW_CODE                   optioneel: als dit gezet is, moet de app dezelfde code meesturen
 const fs = require('fs');
 const path = require('path');
 const mod = require('@anthropic-ai/sdk');
 const Anthropic = mod.default || mod;
+const fmod = require('@anthropic-ai/foundry-sdk');
+const AnthropicFoundry = fmod.AnthropicFoundry || fmod.default || fmod;
 
-const MODEL = 'claude-opus-5-5';
+const FOUNDRY = !!(process.env.ANTHROPIC_FOUNDRY_RESOURCE || process.env.ANTHROPIC_FOUNDRY_BASE_URL);
+const MODEL = process.env.CLAUDE_DEPLOYMENT || 'claude-opus-5-5';
+const FALLBACK = process.env.CLAUDE_FALLBACK || 'claude-opus-4-8';
 const KB = JSON.parse(fs.readFileSync(path.join(__dirname, 'kb.json'), 'utf8'));
 const MAX_MSGS = 60, MAX_BYTES = 300000;
 
@@ -70,25 +78,28 @@ const ROLES = { user: 1, assistant: 1 };
 module.exports = async function (context, req) {
   const code = process.env.CREW_CODE;
   if (code && String(req.headers['x-crew-code'] || '').trim().toLowerCase() !== code.trim().toLowerCase()) { context.res = json(401, { error: 'code' }); return; }
-  if (!process.env.ANTHROPIC_API_KEY) { context.res = json(503, { error: 'nokey' }); return; }
+  if (FOUNDRY ? !process.env.ANTHROPIC_FOUNDRY_API_KEY : !process.env.ANTHROPIC_API_KEY) { context.res = json(503, { error: 'nokey' }); return; }
   const body = req.body || {}, msgs = body.messages;
   const ok = Array.isArray(msgs) && msgs.length > 0 && msgs.every((m) => m && ROLES[m.role] && (typeof m.content === 'string' || Array.isArray(m.content)));
   if (!ok) { context.res = json(400, { error: 'bad' }); return; }
   if (msgs.length > MAX_MSGS || JSON.stringify(msgs).length > MAX_BYTES) { context.res = json(413, { error: 'long' }); return; }
 
-  const client = new Anthropic({ timeout: 40000, maxRetries: 0 });
+  // Foundry kent geen server-side fallbacks: daar doet de SDK-middleware het, met een tweede deployment.
+  const extra = FOUNDRY ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' };
   try {
+    const client = FOUNDRY
+      ? new AnthropicFoundry({ timeout: 40000, maxRetries: 0, middleware: [mod.betaRefusalFallbackMiddleware([{ model: FALLBACK }])] })
+      : new Anthropic({ timeout: 40000, maxRetries: 0 });
     const r = await client.beta.messages.create({
+      ...extra,
       model: MODEL,
       max_tokens: 6000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
       output_config: { effort: 'medium' },
       cache_control: { type: 'ephemeral' },
       system: SYSTEM,
       tools: TOOLS,
       messages: msgs
-    });
+    }, FOUNDRY ? { fallbackState: new mod.BetaFallbackState() } : undefined);
     context.res = json(200, { content: r.content, stop_reason: r.stop_reason, stop_details: r.stop_details || null });
   } catch (e) {
     if (e instanceof Anthropic.APIConnectionTimeoutError) { context.res = json(504, { error: 'timeout' }); return; }

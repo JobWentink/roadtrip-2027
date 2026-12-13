@@ -30,17 +30,27 @@ Daarna gaat elke wijziging op `main` vanzelf naar Azure én naar GitHub Pages.
 
 ## De copiloot aanzetten
 
-De copiloot is een Azure Function (`api/chat`) die Claude van Anthropic aanroept. Daarvoor zijn twee
-instellingen nodig in de Static Web App → **Settings** → **Environment variables** (tab *Production*):
+De copiloot is een Azure Function (`api/chat`) die Claude aanroept via **Microsoft Foundry**, net als de
+andere projecten in dit Azure-abonnement. Onderdelen in resourcegroep `rg-roadtrip-2027`:
+
+- Foundry-resource `ai-roadtrip-2027` (Sweden Central)
+- deployment `claude-opus-5-5` (het model van de copiloot)
+- deployment `claude-opus-4-8` (neemt het over als Opus 5.5 een vraag weigert)
+
+Instellingen in de Static Web App → **Settings** → **Environment variables** (tab *Production*):
 
 | Naam | Waarde |
 |---|---|
-| `ANTHROPIC_API_KEY` | een API-sleutel van [console.anthropic.com](https://console.anthropic.com) → *API keys* |
+| `ANTHROPIC_FOUNDRY_RESOURCE` | `ai-roadtrip-2027` |
+| `ANTHROPIC_FOUNDRY_API_KEY` | *Key 1* van de Foundry-resource (Resource Management → Keys and Endpoint) |
 | `CREW_CODE` | een code die je met de crew deelt; de app vraagt erom bij de eerste vraag |
+| `CLAUDE_DEPLOYMENT`, `CLAUDE_FALLBACK` | optioneel, als de deployments anders heten |
 
-Zonder `ANTHROPIC_API_KEY` zegt de copiloot dat hij nog niet aan staat. Zonder `CREW_CODE` kan iedereen
-met de link hem gebruiken, en dus jouw API-tegoed opmaken. Zet in de Anthropic Console een
-maandlimiet (*Limits*) om verrassingen te voorkomen. Een vraag kost meestal een paar cent tot een dubbeltje.
+Zonder sleutel zegt de copiloot dat hij nog niet aan staat. Zonder `CREW_CODE` kan iedereen met de link
+hem gebruiken. Zet in Cost Management een budget op de resourcegroep om verrassingen te voorkomen.
+Een vraag kost meestal een paar cent tot een dubbeltje.
+
+Liever rechtstreeks bij Anthropic? Laat de Foundry-instellingen weg en zet `ANTHROPIC_API_KEY`.
 
 Verandert `js/data.js`, draai dan `node api/build-kb.js` zodat de copiloot dezelfde gegevens kent.
 
