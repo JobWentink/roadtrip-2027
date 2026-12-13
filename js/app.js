@@ -1363,6 +1363,13 @@ var BOT_DO = {
     var ll = isFinite(+a.lat) && isFinite(+a.lon) && (+a.lat || +a.lon) ? [+a.lat, +a.lon] : null, day = Math.round(+a.day) || 0, at = null;
     if (day) { var dx = P.days[day - 1]; if (!dx) return 'Fout: dag ' + day + ' bestaat niet (1 tot ' + P.total + ').'; at = iso(dx.date); }
     if (!ll && !at) return 'Fout: geef coördinaten of een dag.';
+    if (ll && !at) {
+      var nd0 = nearDay(ll);
+      if (!nd0.x || nd0.km > 60) {
+        var xy0 = toXY(ll[0], ll[1]), alt = Object.keys(R.routes).filter(function (k) { return k !== S.route; }).map(function (k) { return { k: k, km: minDistRoute(k, xy0) }; }).sort(function (p, q) { return p.km - q.km; });
+        return 'Niet toegevoegd: ' + a.name + ' ligt ' + (nd0.x ? Math.round(nd0.km) + ' km van route ' + S.route + ' (dichtst bij dag ' + (nd0.x.i + 1) + ')' : 'buiten het gebied van de reis') + '. ' + (alt[0] && alt[0].km < 40 ? 'Route ' + alt[0].k + ' komt er op ' + Math.round(alt[0].km) + ' km langs. ' : '') + 'Vraag de groep of ze van route willen wisselen (set_route) of de omweg toch willen maken; in dat laatste geval add_stop opnieuw met een vaste dag.';
+      }
+    }
     var it = addMine({ n: a.name, w: a.place, d: a.note, ll: ll, at: at, url: a.url });
     buildPlan(); var o = mineRadar().filter(function (m) { return m.it.id === it.id; })[0];
     return 'Toegevoegd (' + it.id + '): ' + it.n + (o && o.x ? ' op dag ' + (o.x.i + 1) + ' (' + fD(o.x.date) + ')' + (o.km != null ? ', ' + Math.round(o.km) + ' km van de route' : '') + (o.far ? '. Let op: dat is ver van de route.' : '.') : '. Let op: ligt niet op de huidige route.');
@@ -1384,8 +1391,8 @@ function botRun(name, input) {
   var f = BOT_DO[name]; if (!f) return { t: 'Fout: onbekende tool', err: true };
   var out;
   try { out = f(input || {}); } catch (e) { return { t: 'Fout: ' + e.message, err: true }; }
-  if (MUT[name] && !/^Fout/.test(out)) { S = sanitize(S); changed(); out += '\n\nNieuwe planning:\n' + planText(); }
-  return { t: out, err: /^Fout/.test(out) };
+  if (MUT[name] && !/^(Fout|Niet toegevoegd)/.test(out)) { S = sanitize(S); changed(); out += '\n\nNieuwe planning:\n' + planText(); }
+  return { t: out, err: /^(Fout|Niet toegevoegd)/.test(out) };
 }
 function botLogHTML() {
   if (!BOT.log.length) return '<p class="bot-empty">Vraag Redneck AI wat je wilt: wat er te doen is onderweg, of iets op de route past, openingstijden. Hij past de planning aan, zet plekken in de rit en bewaart planningen. Alles wat hij verandert kun je terugdraaien.</p>';
