@@ -25,9 +25,17 @@
 <title>West Coast Roadtrip 2027 · Joy, Coenraad &amp; Laurens</title>
 <meta name="claude:search" content="Mobiele planner voor een roadtrip langs de Amerikaanse westkust. Je kiest een route, stelt per stad het aantal dagen in, ziet op een kaart waar je slaapt, kiest een huurauto in een garage en ziet het budget per persoon. Donkere, kleurrijke stijl met geschilderde illustraties en verborgen easter eggs.">
 <link rel="preload" href="fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=4">
+<link rel="stylesheet" href="css/app.css?v=5">
 </head>
 <body>
+<div class="launch on" id="launch" role="button" aria-label="Start de app">
+  <img id="ln-img" class="kb" src="img/cover.avif" alt="">
+  <div class="ln-in">
+    <div class="ln-logo"><span>West Coast</span><b>Roadtrip</b><i>’27</i></div>
+    <div class="ln-crew">Joy · Coenraad · Laurens</div>
+    <div class="ln-foot"><p class="ln-tip" id="ln-tip"></p><div class="ln-bar"><i></i></div><div class="ln-go">Tik om te starten</div></div>
+  </div>
+</div>
 <div class="app">
   <header class="top">
     <button class="logo" id="logo" aria-label="Roadtrip 2027"><i><b>RT’27</b></i>WEST COAST</button>
@@ -56,26 +64,41 @@
 
       <div class="sec">
         <div class="sec-h"><div><div class="over">02 · Tijd</div><h2 class="h2">Hoe lang waar?</h2></div></div>
+        <button class="flights card press" id="flights" aria-label="Vluchten bekijken"></button>
         <div class="total" id="total"></div>
         <div class="tbar" id="tbar" role="img" aria-label="Verdeling van de reisdagen"></div>
         <div class="truler" id="truler"></div>
+        <p class="lock-note" id="lock-note"></p>
         <div class="steps" id="steps"></div>
         <div class="quip" id="quip" aria-live="polite"></div>
+        <div class="suggest card" id="suggest" hidden></div>
       </div>
 
       <div class="sec">
         <div class="sec-h"><div><div class="over">03 · Onderweg</div><h2 class="h2">Waar slaap je?</h2></div></div>
         <div class="card mapcard" id="mapcard">
           <svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Kaart van de route"></svg>
-          <div class="map-tools"><button class="ib" id="map-open" data-i="expand" aria-label="Kaart op volledig scherm"></button></div>
+          <div class="map-tools"><button class="ib" id="map-open" data-i="expand" aria-label="Kaart op volledig scherm"></button><button class="ib" id="map-pb" data-i="play" aria-label="Speel de route af"></button></div>
           <div class="map-legend" id="map-legend"></div>
         </div>
         <ul class="stops" id="stops"></ul>
-        <a class="btn block" id="route-gm" href="https://www.google.com/maps" target="_blank" rel="noopener" style="margin-top:12px" data-i="nav"> Hele route in Google Maps</a>
+        <div class="two">
+          <a class="btn" id="route-gm" href="https://www.google.com/maps" target="_blank" rel="noopener" data-i="nav"> Google Maps</a>
+          <button class="btn" id="btn-export" data-i="down2"> Exporteer</button>
+        </div>
+      </div>
+
+      <div class="sec" id="radar-sec">
+        <div class="sec-h"><div><div class="over">04 · Redneck Radar</div><h2 class="h2">Yeehaw-alarm</h2></div><div class="radar" aria-hidden="true"><i></i><i></i><i></i></div></div>
+        <p class="lead" style="margin:-6px 0 12px">Rodeo’s, dirt track-races, dune buggies en honky-tonks langs jullie route. Vink aan wat je wilt doen: het komt op de kaart en in je dagplanning.</p>
+        <div class="pills" id="rn-sum" style="margin-bottom:10px"></div>
+        <div class="card rn-list" id="rn-list"></div>
+        <h3 class="over" style="margin:22px 0 8px">Missies voor onderweg</h3>
+        <div class="card rn-list" id="rn-mis"></div>
       </div>
 
       <div class="sec">
-        <div class="sec-h"><div><div class="over">04 · Wagen &amp; geld</div><h2 class="h2">De rest</h2></div></div>
+        <div class="sec-h"><div><div class="over">05 · Wagen &amp; geld</div><h2 class="h2">De rest</h2></div></div>
         <div class="tiles" id="tiles"></div>
       </div>
       <p class="foot">Indicaties van december 2026 · Werkt ook zonder bereik</p>
@@ -95,9 +118,19 @@
       <div class="g-rail" id="g-rail" aria-roledescription="carousel" aria-label="Vijf wagens"></div>
       <div class="g-dots" id="g-dots"></div>
       <div class="g-foot"><button class="btn pri block" id="g-pick"></button></div>
+      <div class="sec" id="rent" style="padding-top:12px"></div>
       <button class="plate" id="plate" aria-label="Nummerplaat aanpassen"><small>WASHINGTON</small><b id="plate-txt">YALL 27</b><em>EVERGREEN STATE</em></button>
       <p class="plate-hint">Tik op de plaat om hem te personaliseren</p>
       <p class="foot">Huurprijzen: indicatie december 2026, incl. ± $300 one-way en 25% belastingen. Het is altijd ‘of vergelijkbaar’.</p>
+    </section>
+
+    <!-- RADIO -->
+    <section class="view" id="v-radio" aria-label="Radio">
+      <div class="pad" style="padding-top:12px"><div class="over">Onderweg</div><h1 class="h1">Radio</h1><p class="lead">Elke stop zijn eigen zender. Tik op een nummer om het in Spotify te openen.</p></div>
+      <div class="dial" id="dial" aria-label="Zenders"></div>
+      <div class="sec" style="padding-top:14px"><div class="card station" id="station"></div></div>
+      <div class="sec"><div class="card sp-box" id="sp-box"></div></div>
+      <p class="foot">Zendernamen verzonnen, muziek echt. Nummers openen in Spotify.</p>
     </section>
 
     <!-- BUDGET -->
@@ -128,13 +161,15 @@
   <button data-tab="plan" data-i="map"><span>Plan</span></button>
   <button data-tab="dagen" data-i="cal"><span>Dagen</span></button>
   <button data-tab="garage" data-i="car"><span>Garage</span></button>
+  <button data-tab="radio" data-i="radio"><span>Radio</span></button>
   <button data-tab="budget" data-i="wallet"><span>Budget</span></button>
 </div></nav>
 
 <div class="mapfull" id="mapfull" role="dialog" aria-label="Kaart">
   <svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"></svg>
-  <div class="map-tools"><button class="ib" id="map-close" data-i="x" aria-label="Kaart sluiten"></button><button class="ib" id="map-reset" data-i="minimize" aria-label="Hele route tonen"></button></div>
-  <div class="hint">Knijp om te zoomen · zie je de sterretjes? ✦</div>
+  <div class="map-tools"><button class="ib" id="map-close" data-i="x" aria-label="Kaart sluiten"></button><button class="ib" id="map-reset" data-i="minimize" aria-label="Hele route tonen"></button><button class="ib" id="map-play" data-i="play" aria-label="Speel de route af"></button></div>
+  <div class="pb-cap" id="pb-cap" aria-live="polite"></div>
+  <div class="hint">Knijp om te zoomen · ▶ speelt de route af · zie je de sterretjes? ✦</div>
 </div>
 
 <div class="scrim" id="scrim"></div>
@@ -146,7 +181,8 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="peek" id="peek" aria-hidden="true"><img src="img/bigfoot.avif" alt="" loading="lazy"></div>
 
-<script src="js/data.js?v=4"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/config.js?v=5"></script>
+<script src="js/data.js?v=5"></script>
+<script src="js/app.js?v=5"></script>
 </body>
 </html>

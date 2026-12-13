@@ -6,14 +6,33 @@ De planner voor de roadtrip van **Joy, Coenraad en Laurens**: (New York →) Sea
 
 ## Wat zit erin
 
-Vier tabbladen, meer niet:
+Vijf tabbladen:
 
-- 🗺️ **Plan**: kies je route (A t/m D), bepaal met + en − hoeveel dagen je in New York, Seattle, op de weg en in San Francisco bent, en zie op de kaart waar je elke nacht slaapt. Minder dagen op de weg? Dan worden etappes samengevoegd (met een waarschuwing bij lange ritten). Meer dagen? Dan krijg je rustdagen op de mooiste plekken.
-- 📅 **Dagen**: de dagplanning, dag voor dag. Tik op een dag voor ochtend/middag/avond, slaapplek, tips en de route in Google Maps.
-- 🚗 **Garage**: vijf serieuze huurauto's naast elkaar, met wat ze kosten voor jullie route.
-- 💶 **Budget**: kosten per persoon, live doorgerekend, plus een lijstje met wat je wanneer moet regelen.
+- 🗺️ **Plan**
+  - **Vluchten**: heen (22 april) en terug (9 mei) liggen vast. Geef je ergens een dag bij, dan gaat er elders een dag af, en de route past zich vanzelf aan. Data aanpassen kan via het vluchtenblok of het menu.
+  - **Route**: kies A t/m D en bepaal met + en − hoeveel dagen je in New York, Seattle, op de weg en in San Francisco bent. Minder rijdagen? Dan worden etappes samengevoegd. Meer? Dan krijg je rustdagen op de mooiste plekken. Wordt een dag te lang, dan stelt de app een route voor die beter past.
+  - **Slapen**: de kaart (▶ speelt de hele route af) en een lijst met elke slaapplek. Tik op een plek voor Booking.com, Airbnb en Google Maps, met de data al ingevuld.
+  - **Redneck Radar**: rodeo’s, dirt track-races, dune buggies en honky-tonks langs de route. De app ziet op welke dag je erlangs komt en of het dan ook open is. Wat je aanvinkt komt op de kaart en in de dagplanning.
+  - **Exporteer**: route naar Google Maps, alles naar Google My Maps (.kml) en de dagen naar je agenda (.ics).
+- 📅 **Dagen**: de dagplanning. Tik op een dag en swipe naar de volgende.
+- 🚗 **Garage**: vijf huurauto’s, wat ze kosten voor jullie route en waar je ze ophaalt en inlevert.
+- 📻 **Radio**: een zender per stop (Y’all FM, Radio Cascadia, Pacific Coast…). Tik op een nummer om het in Spotify te openen, of maak met één tik een playlist (zie hieronder).
+- 💶 **Budget**: kosten per persoon, live doorgerekend, plus wat je wanneer moet regelen.
 
-Rechtsboven deel je je plan met de groep (WhatsApp). In het menu (•••) staan de crew en de geheimen: er zitten er 12 verstopt.
+Rechtsboven deel je je plan met de groep. In het menu (•••) staan de crew, de vluchten en de geheimen: er zitten er 16 verstopt.
+
+## Spotify-playlists
+
+Tikken op een nummer werkt altijd. Wil je in één keer een hele playlist laten maken, dan heeft Spotify een eigen ‘app’ nodig:
+
+1. Ga naar [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) → **Create app**.
+2. Redirect URI: `https://jobwentink.github.io/roadtrip-2027/` (en eventueel je Azure-adres). Vink **Web API** aan.
+3. Zet de **Client ID** in `js/config.js` (of plak hem in de app).
+4. Zet bij **User Management** de Spotify-accounts van de crew (max. 5 zolang de app in Development-modus staat). De eigenaar van de Spotify-app heeft Premium nodig.
+
+## Azure
+
+De app draait al op GitHub Pages. Op Azure zetten kan ook: zie [AZURE.md](AZURE.md).
 
 ## Op je telefoon
 
@@ -32,8 +51,10 @@ Daarna werkt alles ook zonder bereik.
 
 - `index.html`: de pagina
 - `css/app.css`: de vormgeving
-- `js/data.js`: alle inhoud (routes, dagen, auto's, plekken, prijzen); hier pas je teksten aan
+- `js/data.js`: alle inhoud (routes, dagen, auto's, plekken, Redneck Radar, zenders, prijzen); hier pas je teksten aan
+- `js/config.js`: de Spotify Client ID
 - `js/app.js`: de logica
+- `staticwebapp.config.json` en `.github/workflows/azure-static-web-app.yml`: voor Azure
 - `sw.js`: offline cache. Verhoog bij een update de versie (`CACHE`), dan krijgt iedereen de nieuwe versie
 - `fonts/anton.woff2`: het lettertype [Anton](https://fonts.google.com/specimen/Anton) (SIL Open Font License)
 
