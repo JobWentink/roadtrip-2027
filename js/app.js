@@ -333,7 +333,8 @@ function renderRoutes() {
         '<div class="bd"><div class="nm">' + esc(r.name) + '</div><div class="tg">' + esc(r.tag) + '</div><div class="pills" data-rstats="' + k + '"></div></div></button>';
     }).join('');
     $('#rail-dots').innerHTML = Object.keys(R.routes).map(function () { return '<i></i>'; }).join('');
-    rail.addEventListener('scroll', function () {
+    if (!rail.dataset.bound) rail.dataset.bound = '1', rail.addEventListener('scroll', function () {
+      if (!rail.children[0]) return;
       var i = Math.round(rail.scrollLeft / (rail.children[0].offsetWidth + 12));
       $$('#rail-dots i').forEach(function (d, k) { d.classList.toggle('on', k === i); });
     }, { passive: true });
@@ -495,7 +496,8 @@ function renderGarage() {
         '<div class="note"><span class="ic">💡</span><span>' + esc(c.tip) + '</span></div></section>';
     }).join('');
     $('#g-dots').innerHTML = R.cars.map(function (c, i) { return '<button data-gdot="' + i + '" aria-label="' + esc(c.n) + '"><i></i></button>'; }).join('');
-    rail.addEventListener('scroll', function () {
+    if (!rail.dataset.bound) rail.dataset.bound = '1', rail.addEventListener('scroll', function () {
+      if (!rail.clientWidth) return;
       var i = Math.round(rail.scrollLeft / rail.clientWidth);
       if (i !== gIdx) { gIdx = i; garageState(); }
     }, { passive: true });
@@ -665,8 +667,13 @@ function share() {
   var url = location.origin + location.pathname + '#p=' + planCode();
   var r = R.routes[S.route], c = carById(S.car);
   var text = 'Mijn plan voor de roadtrip: ' + r.name + ' · ' + P.total + ' dagen (' + S.n.road + ' op de weg) · ' + c.n + '. Bekijk het hier:';
-  if (navigator.share) { navigator.share({ title: 'Roadtrip 2027', text: text, url: url }).catch(function () {}); return; }
-  window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
+  function sheet() {
+    openSheet('<div class="sh-pad sh-plain"><div class="over">Stemlokaal</div><h2 class="h1">Deel je plan</h2><p class="lead">' + esc(text) + '</p>' +
+      '<div class="sh-actions"><a class="btn pri block" href="https://wa.me/?text=' + encodeURIComponent(text + ' ' + url) + '" target="_blank" rel="noopener">Delen via WhatsApp</a>' +
+      '<button class="btn block" data-copy="' + esc(url) + '">Kopieer link</button></div></div>');
+  }
+  if (navigator.share) { navigator.share({ title: 'Roadtrip 2027', text: text, url: url }).catch(function (e) { if (!e || e.name !== 'AbortError') sheet(); }); return; }
+  sheet();
 }
 function openMenu() {
   var got = S.eggs.length;
@@ -759,13 +766,19 @@ document.addEventListener('click', function (e) {
   if ((b = t.closest('[data-act]'))) {
     var a = b.getAttribute('data-act');
     if (a === 'share') share();
-    if (a === 'reset' && confirm('Route, dagen, wagen en budgetkeuzes terugzetten? Je geheimen en afgevinkte to-do’s blijven.')) {
-      var keep = { todo: S.todo, eggs: S.eggs, plate: S.plate }; S = sanitize(Object.assign(JSON.parse(JSON.stringify(DEF)), keep)); save(); closeTop(); render(); toast('Plan teruggezet');
-      $('#rail').innerHTML = ''; $('#g-rail').innerHTML = ''; setTimeout(render, 30);
+    if (a === 'reset' && !b.dataset.sure) { b.dataset.sure = '1'; b.lastChild.textContent = 'Zeker weten? Tik nogmaals (geheimen en to-do’s blijven)'; setTimeout(function () { delete b.dataset.sure; b.lastChild.textContent = 'Plan terugzetten naar standaard'; }, 4000); return; }
+    if (a === 'reset') {
+      var keep = { todo: S.todo, eggs: S.eggs, plate: S.plate }; S = sanitize(Object.assign(JSON.parse(JSON.stringify(DEF)), keep)); save();
+      $('#rail').innerHTML = ''; $('#g-rail').innerHTML = ''; closeTop(); render(); toast('Plan teruggezet');
     }
     return;
   }
   if (t.closest('#plate')) { openPlate(); return; }
+  if ((b = t.closest('[data-copy]'))) {
+    var u = b.getAttribute('data-copy');
+    try { navigator.clipboard.writeText(u).then(function () { toast('🔗 Link gekopieerd'); }, function () { toast(u); }); } catch (er) { toast(u); }
+    return;
+  }
   if (t.closest('.sheet .x') || t.closest('#scrim')) { closeTop(); return; }
   if (t.closest('#map-open') || t.closest('#mapcard svg')) { openMap(); return; }
   if (t.closest('#map-close')) { closeTop(); return; }
