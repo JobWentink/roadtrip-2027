@@ -1319,24 +1319,79 @@ function missionPassed() {
 }
 
 /* ------------------------------------------------------------------ launch screen */
+// GTA-style loading screen: painted scenes that slowly pan and cross-fade, a new tip per scene, tap to start.
+// f = which part of the painting the camera follows (0 = left edge, 1 = right edge), from → to.
+var SLIDES = [
+  { a: 'hero', t: 'Highway 101', p: 'Oregon Coast', f: [.22, .5] },
+  { a: 'ggb', t: 'Golden Gate Bridge', p: 'San Francisco', f: [.62, .28] },
+  { a: 'timessq', t: 'Times Square', p: 'New York', f: [.3, .7] },
+  { a: 'yall', t: 'Ergens langs de I-5', p: 'Oregon', f: [.66, .4] },
+  { a: 'drivethru', t: 'Tour-Thru Tree', p: 'Klamath, California', f: [.42, .76] },
+  { a: 'dunes', t: 'Oregon Dunes', p: 'Florence', f: [.5, .74] },
+  { a: 'craterlake', t: 'Crater Lake', p: 'Oregon', f: [.72, .4] },
+  { a: 'bigsur', t: 'Bixby Bridge', p: 'Big Sur', f: [.32, .66] },
+  { a: 'seattle', t: 'Elliott Bay', p: 'Seattle', f: [.7, .34] },
+  { a: 'redwoods', t: 'Avenue of the Giants', p: 'Humboldt County', f: [.4, .6] }
+];
+var LN = { i: 0, layer: 0, t: 0, tips: [], shown: 0, at: 0, DUR: 5200 };
+function lnPlace(im, s, d) {
+  var W = innerWidth, H = innerHeight, r = (im.naturalWidth || 3) / (im.naturalHeight || 2), w, h;
+  if (W / H < r) { h = H; w = H * r; } else { w = W; h = W / r; }
+  im.style.width = w + 'px'; im.style.height = h + 'px';
+  function at(f, sc) {
+    var x = Math.min(0, Math.max(W - w * sc, W / 2 - f * w * sc)), y = Math.min(0, Math.max(H - h * sc, (H - h * sc) / 2));
+    return 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + sc + ')';
+  }
+  if (im._anim) im._anim.cancel();
+  var z = LN.shown % 2 ? [1.16, 1.04] : [1.04, 1.14];
+  if (im.animate) im._anim = im.animate([{ transform: at(s.f[0], z[0]) }, { transform: at(s.f[1], z[1]) }], { duration: d, easing: 'linear', fill: 'forwards' });
+  else im.style.transform = at(s.f[1], z[1]);
+}
+function lnShow() {
+  var el = $('#launch'); if (!el.classList.contains('on') || el.classList.contains('out')) return;
+  var s = SLIDES[LN.i % SLIDES.length], imgs = $$('#ln-stage img'), im = imgs[LN.layer], old = imgs[1 - LN.layer];
+  var go = function () {
+    if (!el.classList.contains('on') || el.classList.contains('out')) return;
+    lnPlace(im, s, LN.DUR + 1800);
+    im.classList.add('on'); old.classList.remove('on');
+    var loc = $('#ln-loc'); loc.innerHTML = '<small>' + esc(s.p) + '</small>' + esc(s.t); loc.classList.remove('in'); void loc.offsetWidth; loc.classList.add('in');
+    if (LN.shown) {
+      var tp = $('#ln-tip'), n = LN.shown; tp.classList.add('swap');
+      setTimeout(function () { tp.textContent = LN.tips[n % LN.tips.length]; tp.classList.remove('swap'); }, 450);
+    }
+    var k = LN.i % SLIDES.length;
+    $$('#ln-segs i').forEach(function (x, j) { x.className = j < k ? 'done' : j === k ? 'now' : ''; });
+    LN.shown++; LN.i++; LN.layer = 1 - LN.layer;
+    var nx = new Image(); nx.src = img(SLIDES[LN.i % SLIDES.length].a); // warm the cache for the next scene
+    clearTimeout(LN.t); LN.t = setTimeout(lnShow, LN.DUR);
+  };
+  im.src = img(s.a);
+  (im.decode ? im.decode() : Promise.resolve()).then(go, go);
+}
 function launch(force) {
   var el = $('#launch');
   var seen = false; try { seen = sessionStorage.getItem('rt27:launch') === '1'; } catch (e) {}
   if (!force && (seen || matchMedia('(prefers-reduced-motion: reduce)').matches)) { el.classList.add('gone'); return; }
   try { sessionStorage.setItem('rt27:launch', '1'); } catch (e) {}
-  var arts = ['cover', R.routes[S.route].art, 'yall', 'drivethru', 'goldyose', 'cannon'], tips = R.tips.slice();
-  $('#ln-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
-  $('#ln-img').src = img(arts[0]);
-  el.classList.remove('gone', 'out'); el.classList.add('on');
-  var i = 0;
-  clearInterval(launch.t); launch.t = setInterval(function () { i++; var im = $('#ln-img'); im.classList.remove('kb'); void im.offsetWidth; im.src = img(arts[i % arts.length]); im.classList.add('kb'); $('#ln-tip').textContent = tips[Math.floor(Math.random() * tips.length)]; }, 2600);
-  clearTimeout(launch.a); launch.a = setTimeout(function () { el.classList.add('ready'); }, 1900);
-  clearTimeout(launch.b); launch.b = setTimeout(launchDone, force ? 9000 : 4200);
+  LN.tips = R.tips.slice().sort(function () { return Math.random() - .5; });
+  $('#ln-tip').textContent = LN.tips[0];
+  $('#ln-segs').innerHTML = SLIDES.map(function () { return '<i></i>'; }).join('');
+  el.style.setProperty('--seg', LN.DUR + 'ms');
+  $$('#ln-stage img').forEach(function (x) { x.classList.remove('on'); if (x._anim) x._anim.cancel(); });
+  LN.i = 0; LN.shown = 0; LN.layer = 0; LN.at = Date.now();
+  el.classList.remove('gone', 'out', 'ready'); el.classList.add('on');
+  lnShow();
+  clearTimeout(launch.a); launch.a = setTimeout(function () { el.classList.add('ready'); }, 2200);
 }
 function launchDone() {
-  var el = $('#launch'); if (!el || !el.classList.contains('on')) return;
-  clearInterval(launch.t); clearTimeout(launch.b); el.classList.add('out');
-  setTimeout(function () { el.classList.remove('on', 'out', 'ready'); el.classList.add('gone'); }, 450);
+  var el = $('#launch'); if (!el || !el.classList.contains('on') || el.classList.contains('out')) return;
+  clearTimeout(LN.t); clearTimeout(launch.a);
+  if (navigator.vibrate) navigator.vibrate(12);
+  el.classList.add('out');
+  setTimeout(function () {
+    el.classList.remove('on', 'out', 'ready'); el.classList.add('gone');
+    $$('#ln-stage img').forEach(function (x) { if (x._anim) x._anim.cancel(); x.classList.remove('on'); });
+  }, 860);
 }
 
 /* ------------------------------------------------------------------ events */

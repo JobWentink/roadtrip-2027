@@ -25,15 +25,21 @@
 <title>West Coast Roadtrip 2027 · Joy, Coenraad, Laurens &amp; Job</title>
 <meta name="claude:search" content="Mobiele planner voor een roadtrip langs de Amerikaanse westkust. Je kiest een route, stelt per stad het aantal dagen in, ziet op een kaart waar je slaapt, kiest een huurauto in een garage en ziet het budget per persoon. Donkere, kleurrijke stijl met geschilderde illustraties en verborgen easter eggs.">
 <link rel="preload" href="fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=5">
+<link rel="preload" href="fonts/passion-one-900.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css?v=6">
 </head>
 <body>
 <div class="launch on" id="launch" role="button" aria-label="Start de app">
-  <img id="ln-img" class="kb" src="img/cover.avif" alt="">
+  <div class="ln-stage" id="ln-stage"><img class="ln-a" alt=""><img class="ln-b" alt=""></div>
+  <div class="ln-fx" aria-hidden="true"></div>
   <div class="ln-in">
-    <div class="ln-logo"><span>West Coast</span><b>Roadtrip</b><i>’27</i></div>
+    <div class="ln-logo" aria-label="West Coast Roadtrip ’27"><span>West Coast</span><b>Roadtrip</b><i class="sign" data-t="’27"><b>’27</b></i></div>
     <div class="ln-crew">Joy · Coenraad · Laurens · Job</div>
-    <div class="ln-foot"><p class="ln-tip" id="ln-tip"></p><div class="ln-bar"><i></i></div><div class="ln-go">Tik om te starten</div></div>
+    <div class="ln-foot">
+      <div class="ln-loc" id="ln-loc"></div>
+      <div class="ln-tip"><b>Tip</b><p id="ln-tip"></p></div>
+      <div class="ln-row"><div class="ln-segs" id="ln-segs"></div><div class="ln-load"><i class="ln-spin"></i><span class="ln-l1">Laden</span><span class="ln-l2">Tik om te starten</span></div></div>
+    </div>
   </div>
 </div>
 <div class="app">
@@ -50,7 +56,7 @@
     <section class="view" id="v-plan" aria-label="Plan">
       <div class="hero" id="hero">
         <img src="img/cover.avif" alt="" fetchpriority="high">
-        <h1 class="t1">West Coast<span>Roadtrip ’27</span></h1>
+        <h1 class="t1">West Coast<span>Roadtrip <i class="sign" data-t="’27"><b>’27</b></i></span></h1>
         <div class="route-line"><span id="hero-route">New York · Seattle · San Francisco</span></div>
         <div class="meta"><span class="crew" id="hero-crew"></span><span id="hero-dates"></span></div>
       </div>
@@ -181,8 +187,8 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="peek" id="peek" aria-hidden="true"><img src="img/bigfoot.avif" alt="" loading="lazy"></div>
 
-<script src="js/config.js?v=5"></script>
-<script src="js/data.js?v=5"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/config.js?v=6"></script>
+<script src="js/data.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
 </body>
 </html>
