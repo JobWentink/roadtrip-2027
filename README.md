@@ -45,6 +45,7 @@ Daarna werkt alles ook zonder bereik.
 
 - Wat je kiest en afvinkt blijft op je eigen telefoon. Er is geen server.
 - Prijzen, tijden en regels zijn indicaties van december 2026: check altijd de officiële sites.
+- Rijtijden zijn pure rijtijd zonder stops of file, per dag nagerekend langs de stops uit het programma (OpenStreetMap-routes, geijkt op Google Maps). Reken met pauzes en fotostops op 1 à 2 uur extra per dag.
 - De pagina staat niet in zoekmachines, maar iedereen met de link kan hem openen.
 
 ## Bestanden
