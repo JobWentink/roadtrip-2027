@@ -23,7 +23,7 @@ Vijf tabbladen:
 - 📻 **Radio**: een zender per stop (Y’all FM, Radio Cascadia, Pacific Coast…). Tik op een nummer om het in Spotify te openen, of maak met één tik een playlist (zie hieronder).
 - 💶 **Budget**: kosten per persoon, live doorgerekend, plus wat je wanneer moet regelen.
 
-**Copiloot** (knop rechtsonder, alleen op Azure): vraag in gewone taal wat je wilt, bijvoorbeeld *"twee nachten in Bend"*, *"in één ruk naar San Francisco"* of *"zet de BBQ op de lijst die op onze route ligt"*. De copiloot (Claude van Anthropic) past de planning aan en zegt wat er veranderd is. Met *Terugdraaien* zet je alles terug zoals het was voor je vraag.
+**Copiloot** (knop rechtsonder, alleen op Azure): vraag in gewone taal wat je wilt, bijvoorbeeld *"twee nachten in Bend"*, *"in één ruk naar San Francisco"* of *"zet de BBQ op de lijst die op onze route ligt"*. De copiloot (een GPT-model in Microsoft Foundry) past de planning aan, zoekt openingstijden en andere actuele dingen op internet op, en zegt wat er veranderd is. Met *Terugdraaien* zet je alles terug zoals het was voor je vraag.
 
 Rechtsboven deel je je plan met de groep. In het menu (•••) staan de crew, de vluchten en de geheimen: er zitten er 16 verstopt.
 
@@ -49,7 +49,7 @@ Daarna werkt alles ook zonder bereik.
 
 ## Goed om te weten
 
-- Wat je kiest en afvinkt blijft op je eigen telefoon. Alleen als je de copiloot iets vraagt, gaan je vraag en de planning naar de server en naar Claude.
+- Wat je kiest en afvinkt blijft op je eigen telefoon. Alleen als je de copiloot iets vraagt, gaan je vraag en de planning naar de server en naar het AI-model in Azure.
 - Prijzen, tijden en regels zijn indicaties van december 2026: check altijd de officiële sites.
 - Rijtijden zijn pure rijtijd zonder stops of file, per dag nagerekend langs de stops uit het programma (OpenStreetMap-routes, geijkt op Google Maps). Reken met pauzes en fotostops op 1 à 2 uur extra per dag.
 - De pagina staat niet in zoekmachines, maar iedereen met de link kan hem openen.

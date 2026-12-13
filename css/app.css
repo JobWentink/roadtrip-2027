@@ -621,3 +621,5 @@ code{font:13px ui-monospace,Menlo,monospace;color:var(--yellow)}
 .bot-send svg{width:20px;height:20px}
 .bot-send:disabled,.bot-in textarea:disabled{opacity:.45}
 .bot-fab[hidden]{display:none}
+.bm.src{align-self:flex-start;max-width:100%;font-size:12px;color:var(--mute);background:none;padding:0 4px}
+.bm.src a{color:var(--mute)}

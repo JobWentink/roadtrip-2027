@@ -28,29 +28,26 @@ Daarna gaat elke wijziging op `main` vanzelf naar Azure én naar GitHub Pages.
 > Kies je in stap 2 toch voor *Deployment source: GitHub*, dan maakt Azure zelf een tweede workflow aan.
 > Verwijder dan `.github/workflows/azure-static-web-app.yml`, anders wordt er dubbel gedeployd.
 
-## De copiloot aanzetten
+## De copiloot
 
-De copiloot is een Azure Function (`api/chat`) die Claude aanroept via **Microsoft Foundry**, net als de
-andere projecten in dit Azure-abonnement. Onderdelen in resourcegroep `rg-roadtrip-2027`:
+De copiloot is een Azure Function (`api/chat`) die een GPT-model aanroept in **Microsoft Foundry**, net als
+de andere apps in dit Azure-abonnement. Het model kan de planning aanpassen (de tools draaien in de browser)
+en zelf dingen opzoeken op internet (`web_search`). Onderdelen in resourcegroep `rg-roadtrip-2027`:
 
 - Foundry-resource `ai-roadtrip-2027` (Sweden Central)
-- deployment `claude-opus-5-5` (het model van de copiloot)
-- deployment `claude-opus-4-8` (neemt het over als Opus 5.5 een vraag weigert)
+- deployment `gpt-6.2-sol` (hoofdmodel) en `gpt-6.1-terra` (reserve bij een limiet)
 
-Instellingen in de Static Web App → **Settings** → **Environment variables** (tab *Production*):
+Instellingen in de Static Web App → **Settings** → **Environment variables**:
 
 | Naam | Waarde |
 |---|---|
-| `ANTHROPIC_FOUNDRY_RESOURCE` | `ai-roadtrip-2027` |
-| `ANTHROPIC_FOUNDRY_API_KEY` | *Key 1* van de Foundry-resource (Resource Management → Keys and Endpoint) |
+| `AZURE_OPENAI_BASE_URL` | `https://ai-roadtrip-2027.openai.azure.com/openai/v1/` |
+| `AZURE_OPENAI_API_KEY` | *Key 1* van de Foundry-resource (Resource Management → Keys and Endpoint) |
+| `AI_MODELS` | optioneel: deployments in volgorde van voorkeur, standaard `gpt-6.2-sol,gpt-6.1-terra` |
 | `CREW_CODE` | een code die je met de crew deelt; de app vraagt erom bij de eerste vraag |
-| `CLAUDE_DEPLOYMENT`, `CLAUDE_FALLBACK` | optioneel, als de deployments anders heten |
 
-Zonder sleutel zegt de copiloot dat hij nog niet aan staat. Zonder `CREW_CODE` kan iedereen met de link
-hem gebruiken. Zet in Cost Management een budget op de resourcegroep om verrassingen te voorkomen.
-Een vraag kost meestal een paar cent tot een dubbeltje.
-
-Liever rechtstreeks bij Anthropic? Laat de Foundry-instellingen weg en zet `ANTHROPIC_API_KEY`.
+Een Static Web App-functie mag maximaal 45 seconden over een antwoord doen. Lukt dat niet, dan zegt de
+copiloot dat het te lang duurde. Zet in Cost Management een budget op de resourcegroep.
 
 Verandert `js/data.js`, draai dan `node api/build-kb.js` zodat de copiloot dezelfde gegevens kent.
 

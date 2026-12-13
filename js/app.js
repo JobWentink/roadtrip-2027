@@ -1176,7 +1176,7 @@ function renderBudget() {
 }
 
 /* ------------------------------------------------------------------ copiloot */
-// Chat met Claude via /api/chat. De tools draaien hier, op de planning in S.
+// Chat met het AI-model (GPT in Microsoft Foundry) via /api/chat. De tools draaien hier, op de planning in S.
 var BOT = (function () {
   var b; try { b = JSON.parse(localStorage.getItem('rt27:bot') || 'null'); } catch (e) { b = null; }
   b = b && Array.isArray(b.msgs) && Array.isArray(b.log) ? b : { msgs: [], log: [] };
@@ -1284,7 +1284,8 @@ function botLogHTML() {
     if (m.r === 'me') return '<div class="bm me">' + esc(m.t) + '</div>';
     if (m.r === 'act') return '<div class="bm act">' + esc(m.t) + '</div>';
     if (m.r === 'err') return '<div class="bm err">' + esc(m.t) + '</div>';
-    return '<div class="bm bot">' + esc(m.t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>') + '</div>';
+    if (m.r === 'src') return '<div class="bm src">Bronnen: ' + (m.l || []).map(function (x) { return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(String(x.title).slice(0, 60)) + '</a>'; }).join(' · ') + '</div>';
+    return '<div class="bm bot">' + esc(String(m.t).replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '$1')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>') + '</div>';
   }).join('');
 }
 function botHTML() {
@@ -1320,6 +1321,7 @@ function botLoop(step) {
       BOT.msgs.push({ role: 'assistant', content: j.content });
       var said = j.content.filter(function (c) { return c.type === 'text' && c.text.trim(); }).map(function (c) { return c.text.trim(); }).join('\n\n');
       if (said) BOT.log.push({ r: 'bot', t: said });
+      if (j.sources && j.sources.length) BOT.log.push({ r: 'src', l: j.sources.filter(function (x) { return /^https:\/\//.test(x.url); }).slice(0, 6) });
       if (j.stop_reason === 'refusal') BOT.log.push({ r: 'err', t: 'Daar kan de copiloot niet mee helpen.' });
       var uses = j.content.filter(function (c) { return c.type === 'tool_use'; });
       if (j.stop_reason === 'tool_use' && uses.length) {

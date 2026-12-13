@@ -6,7 +6,6 @@
     "kb": "node build-kb.js"
   },
   "dependencies": {
-    "@anthropic-ai/foundry-sdk": "^1.2.0",
-    "@anthropic-ai/sdk": "^1.20.0"
+    "openai": "^7.74.0"
   }
 }
