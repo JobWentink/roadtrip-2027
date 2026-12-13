@@ -28,9 +28,9 @@ Daarna gaat elke wijziging op `main` vanzelf naar Azure én naar GitHub Pages.
 > Kies je in stap 2 toch voor *Deployment source: GitHub*, dan maakt Azure zelf een tweede workflow aan.
 > Verwijder dan `.github/workflows/azure-static-web-app.yml`, anders wordt er dubbel gedeployd.
 
-## De copiloot
+## Redneck AI, de AI-assistent
 
-De copiloot is een Azure Function (`api/chat`) die een GPT-model aanroept in **Microsoft Foundry**, net als
+Redneck AI is een Azure Function (`api/chat`) die een GPT-model aanroept in **Microsoft Foundry**, net als
 de andere apps in dit Azure-abonnement. Het model kan de planning aanpassen (de tools draaien in de browser)
 en zelf dingen opzoeken op internet (`web_search`). Onderdelen in resourcegroep `rg-roadtrip-2027`:
 
@@ -47,9 +47,27 @@ Instellingen in de Static Web App → **Settings** → **Environment variables**
 | `CREW_CODE` | een code die je met de crew deelt; de app vraagt erom bij de eerste vraag |
 
 Een Static Web App-functie mag maximaal 45 seconden over een antwoord doen. Lukt dat niet, dan zegt de
-copiloot dat het te lang duurde. Zet in Cost Management een budget op de resourcegroep.
+Redneck AI dat het te lang duurde.
 
-Verandert `js/data.js`, draai dan `node api/build-kb.js` zodat de copiloot dezelfde gegevens kent.
+### Harde limiet: $2 per dag
+
+Een budget in Azure Cost Management stuurt alleen een mail; het stopt niets. Daarom houdt de functie zelf bij
+wat Redneck AI per dag (Nederlandse tijd) kost, in Table Storage (`stroadtrip279690`, tabel `randaiusage`).
+Voor elke aanroep reserveert hij het duurst mogelijke bedrag (maximale uitvoer, 3 zoekopdrachten, 25% marge).
+Past dat niet meer binnen de limiet, dan gaat er niets naar het model en zegt Redneck AI dat het budget op is.
+Na het antwoord wordt de reservering vervangen door wat het echt kostte. Is de opslag onbereikbaar, dan
+weigert hij ook: liever geen antwoord dan over de limiet.
+
+| Naam | Waarde |
+|---|---|
+| `BUDGET_STORAGE` | connection string van `stroadtrip279690` |
+| `DAILY_LIMIT_USD` | standaard `2` |
+| `AI_PRICES` | optioneel, JSON met dollar per miljoen tokens in/uit, bv. `{"gpt-6.2-sol":[2,10]}` |
+
+Prijzen in de code (december 2026, Global Standard): gpt-6.2-sol $2 / $10, gpt-6.1-terra $1 / $5 per miljoen
+tokens, zoekopdracht ± $0,01. Veranderen de prijzen, zet dan `AI_PRICES`.
+
+Verandert `js/data.js`, draai dan `node api/build-kb.js` zodat Redneck AI dezelfde gegevens kent.
 
 ## Spotify en een nieuw adres
 

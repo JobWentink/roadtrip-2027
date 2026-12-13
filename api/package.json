@@ -6,6 +6,7 @@
     "kb": "node build-kb.js"
   },
   "dependencies": {
+    "@azure/data-tables": "^13.3.2",
     "openai": "^7.74.0"
   }
 }

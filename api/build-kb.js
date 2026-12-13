@@ -1,4 +1,4 @@
-// Maakt chat/kb.json: de reisgegevens die de copiloot kent. Draai na elke wijziging in js/data.js:
+// Maakt chat/kb.json: de reisgegevens die Redneck AI kent. Draai na elke wijziging in js/data.js:
 //   node api/build-kb.js
 const fs = require('fs'), path = require('path');
 global.window = {};

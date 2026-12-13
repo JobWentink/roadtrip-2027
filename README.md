@@ -2,8 +2,8 @@
 
 De planner voor de roadtrip van **Joy, Coenraad, Laurens en Job**: (New York →) Seattle → de westkust → San Francisco, vanaf 22 april 2027.
 
-👉 **Open de app: https://nice-desert-00cc5d203.5.azurestaticapps.net** (Azure, met copiloot)
-of https://jobwentink.github.io/roadtrip-2027/ (GitHub Pages, zonder copiloot)
+👉 **Open de app: https://nice-desert-00cc5d203.5.azurestaticapps.net** (Azure, met Redneck AI)
+of https://jobwentink.github.io/roadtrip-2027/ (GitHub Pages, zonder Redneck AI)
 
 ## Wat zit erin
 
@@ -23,9 +23,9 @@ Vijf tabbladen:
 - 📻 **Radio**: een zender per stop (Y’all FM, Radio Cascadia, Pacific Coast…). Tik op een nummer om het in Spotify te openen, of maak met één tik een playlist (zie hieronder).
 - 💶 **Budget**: kosten per persoon, live doorgerekend, plus wat je wanneer moet regelen.
 
-**Copiloot** (knop rechtsonder, alleen op Azure): vraag in gewone taal wat je wilt, bijvoorbeeld *"twee nachten in Bend"*, *"in één ruk naar San Francisco"* of *"zet de BBQ op de lijst die op onze route ligt"*. De copiloot (een GPT-model in Microsoft Foundry) past de planning aan, zoekt openingstijden en andere actuele dingen op internet op, en zegt wat er veranderd is. Met *Terugdraaien* zet je alles terug zoals het was voor je vraag.
+**Redneck AI**, de AI-assistent (knop rechtsonder, alleen op Azure): vraag in gewone taal wat je wilt, bijvoorbeeld *"twee nachten in Bend"*, *"in één ruk naar San Francisco"* of *"zet de BBQ op de lijst die op onze route ligt"*. Redneck AI (een GPT-model in Microsoft Foundry) past de planning aan, zoekt dingen op internet op, kijkt of een plek op jullie route ligt en op welke dag, zet plekken als eigen stop in de rit en bewaart planningen. Probeer *"ik wil naar de Tillamook Creamery, kan dat?"* of *"wat kunnen we doen bij Crater Lake, voeg de beste toe"*. Met *Terugdraaien* zet je alles terug zoals het was voor je vraag.
 
-Rechtsboven deel je je plan met de groep. In het menu (•••) staan de crew, de vluchten en de geheimen: er zitten er 16 verstopt.
+Onder **Bewaard** op de route-tab zet je een planning opzij en haal je hem later terug, zodat je een paar varianten naast elkaar kunt houden. Rechtsboven deel je je plan met de groep. In het menu (•••) staan de crew, de vluchten en de geheimen: er zitten er 16 verstopt.
 
 ## Spotify-playlists
 
@@ -38,7 +38,7 @@ Tikken op een nummer werkt altijd. Wil je in één keer een hele playlist laten 
 
 ## Azure
 
-De app staat op Azure Static Web Apps, met de copiloot als Azure Function in `api/`. Instellen en bijwerken: zie [AZURE.md](AZURE.md).
+De app staat op Azure Static Web Apps, met Redneck AI als Azure Function in `api/`. Instellen en bijwerken: zie [AZURE.md](AZURE.md).
 
 ## Op je telefoon
 
@@ -49,7 +49,7 @@ Daarna werkt alles ook zonder bereik.
 
 ## Goed om te weten
 
-- Wat je kiest en afvinkt blijft op je eigen telefoon. Alleen als je de copiloot iets vraagt, gaan je vraag en de planning naar de server en naar het AI-model in Azure.
+- Wat je kiest en afvinkt blijft op je eigen telefoon. Alleen als je Redneck AI iets vraagt, gaan je vraag en de planning naar de server en naar het AI-model in Azure.
 - Prijzen, tijden en regels zijn indicaties van december 2026: check altijd de officiële sites.
 - Rijtijden zijn pure rijtijd zonder stops of file, per dag nagerekend langs de stops uit het programma (OpenStreetMap-routes, geijkt op Google Maps). Reken met pauzes en fotostops op 1 à 2 uur extra per dag.
 - De pagina staat niet in zoekmachines, maar iedereen met de link kan hem openen.
@@ -61,7 +61,7 @@ Daarna werkt alles ook zonder bereik.
 - `js/data.js`: alle inhoud (routes, dagen, auto's, plekken, Redneck Radar, zenders, prijzen); hier pas je teksten aan
 - `js/config.js`: de Spotify Client ID
 - `js/app.js`: de logica
-- `api/chat/`: de copiloot (Azure Function). `api/chat/kb.json` maak je opnieuw met `node api/build-kb.js` als `js/data.js` verandert
+- `api/chat/`: Redneck AI (Azure Function), met een harde limiet van $2 per dag (`budget.js`). `api/chat/kb.json` maak je opnieuw met `node api/build-kb.js` als `js/data.js` verandert
 - `staticwebapp.config.json` en `.github/workflows/azure-static-web-app.yml`: voor Azure
 - `sw.js`: offline cache. Verhoog bij een update de versie (`CACHE`), dan krijgt iedereen de nieuwe versie
 - `.claude/skills/normaal-schrijven/SKILL.md`: schrijfregels voor de teksten in de app (geen AI-taal, geen reisbureauzinnen). Claude Code gebruikt die vanzelf als je hier teksten laat aanpassen

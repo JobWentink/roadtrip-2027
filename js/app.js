@@ -43,7 +43,7 @@ var STYLES = ['normal', 'basecamp', 'sprint'];
 function limOf(k, s) { return s.style === 'sprint' && LIMS[k] ? LIMS[k] : LIM[k]; }
 var SEGS = ['nyc', 'sea', 'road', 'sf'];
 var DEF = { route: 'C', n: { nyc: 3, sea: 2, road: 8, sf: 3 }, car: 'ram', stay: 'mid', seaHome: true, plate: 'YALL 27', todo: [], eggs: [],
-  dep: R.flights.out.date, ret: R.flights.back.date, lock: true, domBooked: false, rn: [], station: 'yall', mig: 0, style: 'normal', stayAt: {}, bbq: [] };
+  dep: R.flights.out.date, ret: R.flights.back.date, lock: true, domBooked: false, rn: [], station: 'yall', mig: 0, style: 'normal', stayAt: {}, bbq: [], mine: [] };
 var S = (function () {
   var s; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { s = null; }
   s = Object.assign(JSON.parse(JSON.stringify(DEF)), s || {});
@@ -56,6 +56,11 @@ function sanitize(s) {
   if (STYLES.indexOf(s.style) < 0) s.style = 'normal';
   if (!s.stayAt || typeof s.stayAt !== 'object' || Array.isArray(s.stayAt)) s.stayAt = {};
   Object.keys(s.stayAt).forEach(function (k) { var v = Math.round(+s.stayAt[k]); if (v >= 1 && v <= 4 && k.length < 40) s.stayAt[k] = v; else delete s.stayAt[k]; });
+  if (!Array.isArray(s.mine)) s.mine = [];
+  s.mine = s.mine.filter(function (m) { return m && typeof m === 'object' && m.id && m.n; }).slice(0, 40).map(function (m) {
+    var ll = Array.isArray(m.ll) && isFinite(m.ll[0]) && isFinite(m.ll[1]) ? [+m.ll[0], +m.ll[1]] : null;
+    return { id: String(m.id).slice(0, 20), n: String(m.n).slice(0, 80), w: String(m.w || '').slice(0, 80), d: String(m.d || '').slice(0, 300), ll: ll, at: /^\d{4}-\d\d-\d\d$/.test(m.at) ? m.at : null, url: /^https:\/\//.test(m.url || '') ? String(m.url).slice(0, 400) : '' };
+  });
   if (!Array.isArray(s.bbq)) s.bbq = [];
   s.bbq = s.bbq.filter(function (id) { return R.bbq.some(function (b) { return b.id === id; }); });
   Object.keys(LIM).forEach(function (k) { var L = limOf(k, s), v = +s.n[k]; if (!(v >= L[0] && v <= L[1])) v = Math.max(L[0], Math.min(L[1], DEF.n[k])); s.n[k] = Math.round(v); });
@@ -297,7 +302,7 @@ function buildPlan() {
     groups.push(g);
   });
   var cnt = {}; out.forEach(function (x) { cnt[x.seg] = (cnt[x.seg] || 0) + 1; });
-  RADAR = null; BBQ = null;
+  RADAR = null; BBQ = null; MINE = null;
   P = { days: out, road: road, groups: groups, cnt: cnt, total: out.length, start: out[0].date, end: out[out.length - 1].date,
         mi: road.reduce(function (s, x) { return s + x.d.mi; }, 0), h: road.reduce(function (s, x) { return s + x.d.h; }, 0) };
   return P;
@@ -395,6 +400,10 @@ function mapSVG(opt) {
   radar().forEach(function (o) {
     if (!o.checked) return;
     s += '<g class="m-rn" data-rn-open="' + o.it.id + '" role="button" aria-label="' + esc(o.it.n) + '"><circle cx="' + o.it.xy[0] + '" cy="' + o.it.xy[1] + '" r="' + 7 * k + '"/><text x="' + o.it.xy[0] + '" y="' + o.it.xy[1] + '" style="font-size:' + 9 * k + 'px">' + o.it.e + '</text></g>';
+  });
+  mineRadar().forEach(function (o) {
+    if (!o.xy || o.far) return;
+    s += '<g class="m-rn" data-day="' + o.x.i + '" role="button" aria-label="' + esc(o.it.n) + '"><circle cx="' + o.xy[0] + '" cy="' + o.xy[1] + '" r="' + 7 * k + '"/><text x="' + o.xy[0] + '" y="' + o.xy[1] + '" style="font-size:' + 9 * k + 'px">📍</text></g>';
   });
   bbqRadar().forEach(function (o) {
     if (!o.checked || !o.it.xy) return;
@@ -677,7 +686,7 @@ function renderTiles() {
 }
 var lastRouteDrawn = null;
 function renderPlan() {
-  renderHero(); renderRoutes(); renderDuration(); renderStops(); renderRadar(); renderBbq(); renderTiles();
+  renderHero(); renderRoutes(); renderDuration(); renderStops(); renderRadar(); renderBbq(); renderMine(); renderSaved(); renderTiles();
   if (S.style === 'sprint') $('#proscons').insertAdjacentHTML('afterbegin', '<div class="note"><span class="ic">🏁</span><span>Reisstijl <b>Snel naar SF</b>: je rijdt de I-5 en de route hieronder telt pas weer als je terugschakelt (Plan › Tijd).</span></div>');
   var key = S.route + S.n.road + S.style + JSON.stringify(S.stayAt);
   renderMapCard(key !== lastRouteDrawn); lastRouteDrawn = key;
@@ -741,6 +750,8 @@ function openDay(i, dir) {
   if (rn.length) h += '<h3 class="over" style="margin:22px 0 2px">🤠 Redneck Radar</h3><div class="rn-list">' + rn.map(rnRow).join('') + '</div>';
   var bq = bbqRadar().filter(function (o) { return !o.far && o.x.i === i; });
   if (bq.length) h += '<h3 class="over" style="margin:22px 0 2px">🍖 BBQ</h3><div class="rn-list">' + bq.map(bbqRow).join('') + '</div>';
+  var mn = mineRadar().filter(function (o) { return o.x && o.x.i === i; });
+  if (mn.length) h += '<h3 class="over" style="margin:22px 0 2px">📍 Eigen stops</h3><div class="rn-list">' + mn.map(mineRow).join('') + '</div>';
   var sk = stops().filter(function (st) { return x.date >= st.from && x.date < addD(st.from, st.nights); })[0];
   if (d.sl) h += '<button class="sleep" ' + (sk ? 'data-stop="' + sk.key + '"' : '') + '><span class="ic">🛏️</span><span><b>' + esc(d.sl) + '</b><small>' + esc(d.sx || '') + '</small></span>' + (sk ? '<span class="go">Hotels ' + I.right + '</span>' : '') + '</button>';
   var st = d.st.filter(function (k) { return R.pois[k] && R.pois[k].c !== 'air'; });
@@ -949,6 +960,82 @@ function toggleBbq(id, on) {
   save(); BBQ = null;
   return on;
 }
+/* ------------------------------------------------------------------ eigen stops */
+// Plekken die jullie zelf (of Redneck AI) aan de rit toevoegen. Met coördinaten zoekt de app de dag
+// waarop je er het dichtst langs komt; met een vaste datum (at) blijft de stop op die dag staan.
+function toXY(lat, lon) { var F = R.geo.fwd, u = lat - F.c[0], v = lon - F.c[1], f = [1, u, v, u * u, v * v, u * v, u * u * u, v * v * v, u * u * v, u * v * v], x = 0, y = 0; for (var i = 0; i < 10; i++) { x += f[i] * F.x[i]; y += f[i] * F.y[i]; } return [x, y]; }
+var NYC_LL = [40.75, -73.98];
+function nearDay(ll) { // nearest day of the current plan to a place: { x, km }
+  if (Math.hypot(ll[0] - NYC_LL[0], (ll[1] - NYC_LL[1]) * 0.76) < 1.2) { var f = firstOf('nyc'); return f ? { x: f, km: 0, nyc: true } : { x: null, km: 1e9, nyc: true }; }
+  if (ll[0] < 30 || ll[0] > 50 || ll[1] < -126 || ll[1] > -115) return { x: null, km: 1e9 };
+  var xy = toXY(ll[0], ll[1]), best = null;
+  P.days.forEach(function (x) {
+    if (x.seg === 'home' || x.seg === 'nyc') return;
+    var pts = x.seg === 'sea' ? [START] : x.seg === 'sf' ? [END] : dayPts(x), m = 1e9;
+    pts.forEach(function (q) { m = Math.min(m, dist(q, xy)); });
+    if (!best || m * KMU < best.km - 0.5) best = { x: x, km: m * KMU };
+  });
+  return best || { x: null, km: 1e9 };
+}
+var MINE = null;
+function mineRadar() {
+  if (MINE) return MINE;
+  MINE = S.mine.map(function (it) {
+    var o = { it: it, x: null, km: null, far: false };
+    if (it.at) { o.x = P.days.filter(function (x) { return iso(x.date) === it.at; })[0] || null; o.far = !o.x; if (it.ll && o.x) o.km = nearDay(it.ll).km; }
+    else if (it.ll) { var nd = nearDay(it.ll); o.x = nd.x; o.km = nd.km; o.far = !nd.x || nd.km > 60; }
+    else o.far = true;
+    if (it.ll && !it.at && it.ll[0] > 30 && it.ll[0] < 50 && it.ll[1] < -115) o.xy = toXY(it.ll[0], it.ll[1]);
+    return o;
+  });
+  MINE.sort(function (a, b) { return (a.far - b.far) || ((a.x ? a.x.i : 99) - (b.x ? b.x.i : 99)); });
+  return MINE;
+}
+function mineUrl(it) { return it.url && /^https:\/\//.test(it.url) ? it.url : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(it.n + (it.w ? ', ' + it.w : '')); }
+function mineMeta(o) {
+  if (!o.x) return o.it.at ? 'Die datum valt buiten de reis' : 'Niet op deze route' + (o.it.w ? ' · ' + esc(o.it.w) : '');
+  return 'Dag ' + (o.x.i + 1) + ' · ' + fD(o.x.date) + (o.km != null && o.x.seg === 'road' ? ' · ' + kmTxt(o.km) : '') + (o.far && o.km != null ? ' (ver van de route)' : '');
+}
+function mineRow(o) {
+  return '<div class="rn' + (o.far ? ' far' : '') + '"><a class="rn-main" href="' + esc(mineUrl(o.it)) + '" target="_blank" rel="noopener"><span class="em">📍</span><span class="tx"><b>' + esc(o.it.n) + '</b><small>' + mineMeta(o) + '</small>' + (o.it.d ? '<span class="rst" style="white-space:normal">' + esc(o.it.d) + '</span>' : '') + '</span></a>' +
+    '<button class="ck del" data-mine-del="' + esc(o.it.id) + '" aria-label="' + esc(o.it.n) + ' weghalen"><i>' + I.x + '</i></button></div>';
+}
+function renderMine() {
+  var L = mineRadar(), sec = $('#mine-sec'); if (!sec) return;
+  sec.hidden = !L.length;
+  $('#mine-list').innerHTML = L.map(mineRow).join('');
+}
+function addMine(o) { // { n, w, d, ll, at, url } -> the stored stop
+  var it = { id: 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e3).toString(36), n: String(o.n || '').slice(0, 80), w: String(o.w || '').slice(0, 80), d: String(o.d || '').slice(0, 300), ll: o.ll || null, at: o.at || null, url: o.url || '' };
+  S.mine.push(it); MINE = null; return it;
+}
+function delMine(id) { var n = S.mine.length; S.mine = S.mine.filter(function (x) { return x.id !== id; }); MINE = null; return S.mine.length < n; }
+
+/* ------------------------------------------------------------------ bewaarde planningen */
+var SAVE_KEYS = ['route', 'n', 'car', 'stay', 'seaHome', 'rn', 'style', 'stayAt', 'bbq', 'mine', 'dep', 'ret', 'lock', 'prevRoad'];
+function savedList() { try { var a = JSON.parse(localStorage.getItem('rt27:saved') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function savePlan(name) {
+  var snap = {}; SAVE_KEYS.forEach(function (k) { if (S[k] !== undefined) snap[k] = JSON.parse(JSON.stringify(S[k])); });
+  var L = savedList(), nm = String(name || '').trim().slice(0, 60) || ('Route ' + S.route + ', ' + S.n.road + ' dagen onderweg');
+  L = L.filter(function (x) { return x.name.toLowerCase() !== nm.toLowerCase(); }); // zelfde naam = overschrijven
+  L.unshift({ id: 's' + Date.now().toString(36), name: nm, t: Date.now(), sum: planSum(), s: snap });
+  try { localStorage.setItem('rt27:saved', JSON.stringify(L.slice(0, 20))); } catch (e) { return null; }
+  return nm;
+}
+function planSum() { return 'Route ' + S.route + ' · ' + STYLEN[S.style] + ' · ' + S.n.road + ' dagen onderweg · ' + S.n.sf + ' in SF' + (S.mine.length ? ' · ' + plural(S.mine.length, 'eigen stop', 'eigen stops') : ''); }
+function loadPlan(id) {
+  var it = savedList().filter(function (x) { return x.id === id; })[0]; if (!it) return false;
+  S = sanitize(Object.assign(JSON.parse(JSON.stringify(DEF)), S, it.s)); MINE = null; changed(); return it.name;
+}
+function delPlan(id) { try { localStorage.setItem('rt27:saved', JSON.stringify(savedList().filter(function (x) { return x.id !== id; }))); } catch (e) {} }
+function renderSaved() {
+  var L = savedList(), el = $('#saved-list'); if (!el) return;
+  el.innerHTML = L.length ? L.map(function (x) {
+    return '<div class="rn"><button class="rn-main" data-save-load="' + x.id + '"><span class="em">💾</span><span class="tx"><b>' + esc(x.name) + '</b><small>' + esc(x.sum || '') + '</small><span class="rst">' + new Date(x.t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) + ' · tik om te laden</span></span></button>' +
+      '<button class="ck del" data-save-del="' + x.id + '" aria-label="' + esc(x.name) + ' verwijderen"><i>' + I.x + '</i></button></div>';
+  }).join('') : '<p class="small mute" style="padding:12px 14px;margin:0">Nog niets bewaard. Bewaar de planning zoals hij nu is, dan kun je straks rustig iets anders proberen.</p>';
+}
+
 function renderStyles() {
   var ST = [['normal', 'Rondreizen', 'Elke dag verder'], ['basecamp', 'Uitvalsbasis', 'Lange ritten, vaker 2 nachten'], ['sprint', 'Snel naar SF', 'I-5 in 1–3 dagen']];
   $('#styles').innerHTML = '<div class="over" style="margin:18px 0 8px">Reisstijl</div><div class="seg">' + ST.map(function (x) {
@@ -1175,17 +1262,18 @@ function renderBudget() {
   $('#todo-count').textContent = done + ' van ' + R.todo.length + ' geregeld';
 }
 
-/* ------------------------------------------------------------------ copiloot */
+/* ------------------------------------------------------------------ Redneck AI, de AI-assistent */
 // Chat met het AI-model (GPT in Microsoft Foundry) via /api/chat. De tools draaien hier, op de planning in S.
 var BOT = (function () {
   var b; try { b = JSON.parse(localStorage.getItem('rt27:bot') || 'null'); } catch (e) { b = null; }
   b = b && Array.isArray(b.msgs) && Array.isArray(b.log) ? b : { msgs: [], log: [] };
+  if (b.day !== new Date().toDateString()) b.spent = null; // dagbudget van een andere dag
   b.busy = false; b.undo = null; return b;
 })();
-var BOT_CHIPS = ['Zet de BBQ-zaken op de lijst die op onze route liggen', 'Ik wil in één streep naar San Francisco en daar dagtochten doen', 'Een paar lange ritten en vaker 2 nachten op één plek', 'Welke route heeft de meeste barbecue?'];
+var BOT_CHIPS = ['Wat is er leuk te doen tussen Portland en de kust?', 'Ik wil naar de Tillamook Creamery, ligt dat op de route?', 'Zet de BBQ-zaken op de lijst die op onze route liggen', 'Ik wil in één streep naar San Francisco en daar dagtochten doen', 'Bewaar deze planning als Plan A'];
 var SEGN = { nyc: 'New York', sea: 'Seattle', road: 'onderweg', sf: 'San Francisco' };
 var STYLEN = { normal: 'rondreizen', basecamp: 'uitvalsbasis', sprint: 'snel naar SF' };
-function botSave() { try { localStorage.setItem('rt27:bot', JSON.stringify({ msgs: BOT.msgs, log: BOT.log.slice(-60) })); } catch (e) {} }
+function botSave() { try { localStorage.setItem('rt27:bot', JSON.stringify({ msgs: BOT.msgs, log: BOT.log.slice(-60), spent: BOT.spent, limit: BOT.limit, day: new Date().toDateString() })); } catch (e) {} }
 function roadLines(L, from) {
   return L.map(function (x, k) {
     var t = x.merged ? from + ' → ' + x.d.town + ' (twee etappes samen, slaat ' + x.d.skip.join(' en ') + ' over)' : x.d.t;
@@ -1218,6 +1306,8 @@ function planText() {
   L.push('Slaapplekken onderweg: ' + P.groups.filter(function (g) { return !g.end; }).map(function (g) { return g.town + ' ' + g.nights + (g.nights === 1 ? ' nacht' : ' nachten'); }).join(', ') + '.');
   var bq = bbqRadar();
   L.push('BBQ op de lijst: ' + (S.bbq.length ? bq.filter(function (o) { return o.checked; }).map(function (o) { return o.it.id + (o.far ? ' (niet op de route)' : ' (dag ' + (o.x.i + 1) + ')'); }).join(', ') : 'nog niets') + '.');
+  var mn = mineRadar();
+  L.push('Eigen stops: ' + (mn.length ? mn.map(function (o) { return o.it.id + ' ' + o.it.n + (o.x ? ' (dag ' + (o.x.i + 1) + (o.km != null ? ', ' + Math.round(o.km) + ' km van de route' : '') + ')' : ' (niet op de route)'); }).join('; ') : 'geen') + '.');
   L.push('BBQ bij deze planning: ' + bq.filter(function (o) { return !o.far; }).map(function (o) { return o.it.id + ' dag ' + (o.x.i + 1) + (o.x.seg === 'road' ? ' ' + Math.round(o.km) + ' km' : ''); }).join(', ') + '.');
   return L.join('\n');
 }
@@ -1260,6 +1350,25 @@ var BOT_DO = {
   },
   set_car: function (a) { var c = carById(a.car); if (!c) return 'Fout: onbekende auto'; S.car = c.id; return 'Auto: ' + c.n + '.'; },
   set_hotels: function (a) { if (['budget', 'mid', 'comfort'].indexOf(a.level) < 0) return 'Fout: onbekend niveau'; S.stay = a.level; return 'Hotels: ' + a.level + '.'; },
+  check_place: function (a) {
+    var ll = [+a.lat, +a.lon]; if (!isFinite(ll[0]) || !isFinite(ll[1]) || (!ll[0] && !ll[1])) return 'Fout: geen geldige coördinaten.';
+    var nd = nearDay(ll);
+    if (nd.nyc) return a.name + ' ligt in of bij New York' + (nd.x ? ': dag ' + (nd.x.i + 1) + ' (' + fD(nd.x.date) + ') en verder.' : ', maar New York zit niet in de planning.');
+    if (!nd.x) return a.name + ' ligt buiten het gebied van de reis (Seattle tot San Francisco).';
+    var xy = toXY(ll[0], ll[1]), per = Object.keys(R.routes).map(function (k) { return 'route ' + k + ': ' + Math.round(minDistRoute(k, xy)) + ' km'; });
+    var km = Math.round(nd.km), x = nd.x;
+    return a.name + ': dichtst bij dag ' + (x.i + 1) + ' (' + fD(x.date) + ', ' + dayTitle(x) + '), ' + km + ' km van de route' + (km <= 12 ? ' (ligt erop)' : km <= 60 ? ' (kleine omweg, ± ' + Math.round(km * 2 / 70 * 60) + ' minuten heen en terug)' : ' (te ver voor een tussenstop)') + '.\nAfstand tot de andere routes (bij ' + S.n.road + ' dagen onderweg): ' + per.join(', ') + '.';
+  },
+  add_stop: function (a) {
+    var ll = isFinite(+a.lat) && isFinite(+a.lon) && (+a.lat || +a.lon) ? [+a.lat, +a.lon] : null, day = Math.round(+a.day) || 0, at = null;
+    if (day) { var dx = P.days[day - 1]; if (!dx) return 'Fout: dag ' + day + ' bestaat niet (1 tot ' + P.total + ').'; at = iso(dx.date); }
+    if (!ll && !at) return 'Fout: geef coördinaten of een dag.';
+    var it = addMine({ n: a.name, w: a.place, d: a.note, ll: ll, at: at, url: a.url });
+    buildPlan(); var o = mineRadar().filter(function (m) { return m.it.id === it.id; })[0];
+    return 'Toegevoegd (' + it.id + '): ' + it.n + (o && o.x ? ' op dag ' + (o.x.i + 1) + ' (' + fD(o.x.date) + ')' + (o.km != null ? ', ' + Math.round(o.km) + ' km van de route' : '') + (o.far ? '. Let op: dat is ver van de route.' : '.') : '. Let op: ligt niet op de huidige route.');
+  },
+  remove_stop: function (a) { return delMine(a.id) ? 'Weggehaald.' : 'Fout: geen eigen stop met id ' + a.id + '.'; },
+  save_plan: function (a) { var nm = savePlan(a.name); renderSaved(); return nm ? 'Bewaard als "' + nm + '". Staat op de Plan-tab onder Bewaard.' : 'Fout: bewaren lukte niet.'; },
   preview_route: function (a) {
     if (!R.routes[a.route]) return 'Fout: onbekende route';
     var st = STYLES.indexOf(a.style) >= 0 ? a.style : S.style, lm = st === 'sprint' ? LIMS.road : LIM.road;
@@ -1270,7 +1379,7 @@ var BOT_DO = {
       roadLines(L, 'Seattle').join('\n') + '\nBBQ langs deze route: ' + (bbqNear(L).join(', ') || 'geen') + '.';
   }
 };
-var MUT = { set_route: 1, set_days: 1, set_style: 1, set_nights: 1, bbq: 1, set_car: 1, set_hotels: 1 };
+var MUT = { set_route: 1, set_days: 1, set_style: 1, set_nights: 1, bbq: 1, set_car: 1, set_hotels: 1, add_stop: 1, remove_stop: 1, save_plan: 1 };
 function botRun(name, input) {
   var f = BOT_DO[name]; if (!f) return { t: 'Fout: onbekende tool', err: true };
   var out;
@@ -1279,7 +1388,7 @@ function botRun(name, input) {
   return { t: out, err: /^Fout/.test(out) };
 }
 function botLogHTML() {
-  if (!BOT.log.length) return '<p class="bot-empty">Vraag iets over de planning of laat de copiloot iets aanpassen. Alles wat hij verandert kun je terugdraaien.</p>';
+  if (!BOT.log.length) return '<p class="bot-empty">Vraag Redneck AI wat je wilt: wat er te doen is onderweg, of iets op de route past, openingstijden. Hij past de planning aan, zet plekken in de rit en bewaart planningen. Alles wat hij verandert kun je terugdraaien.</p>';
   return BOT.log.map(function (m) {
     if (m.r === 'me') return '<div class="bm me">' + esc(m.t) + '</div>';
     if (m.r === 'act') return '<div class="bm act">' + esc(m.t) + '</div>';
@@ -1289,11 +1398,11 @@ function botLogHTML() {
   }).join('');
 }
 function botHTML() {
-  return '<div class="sh-pad sh-plain bot-sh"><div class="over">Copiloot</div><h2 class="h1">Vraag het de copiloot</h2>' +
+  return '<div class="sh-pad sh-plain bot-sh"><div class="over">AI-assistent</div><h2 class="h1">Redneck AI</h2>' +
     '<div class="bot-log" id="bot-log" aria-live="polite">' + botLogHTML() + (BOT.busy ? '<div class="bm bot typing"><i></i><i></i><i></i></div>' : '') + '</div>' +
     (BOT.log.length ? '' : '<div class="bot-chips">' + BOT_CHIPS.map(function (c) { return '<button class="pill" data-bot-chip>' + esc(c) + '</button>'; }).join('') + '</div>') +
-    '<div class="bot-tools">' + (BOT.undo ? '<button class="pill" data-bot-undo>' + I.reset + ' Terugdraaien</button>' : '') + (BOT.log.length ? '<button class="pill" data-bot-new>Nieuw gesprek</button>' : '') + '</div>' +
-    '<form class="bot-in" id="bot-form"><textarea id="bot-q" rows="1" maxlength="800" placeholder="Bijv. twee nachten in Bend" aria-label="Vraag aan de copiloot"' + (BOT.busy ? ' disabled' : '') + '></textarea><button class="bot-send" aria-label="Versturen"' + (BOT.busy ? ' disabled' : '') + '>' + I.send + '</button></form></div>';
+    '<div class="bot-tools">' + (BOT.undo ? '<button class="pill" data-bot-undo>' + I.reset + ' Terugdraaien</button>' : '') + (BOT.log.length ? '<button class="pill" data-bot-new>Nieuw gesprek</button>' : '') + (BOT.spent != null ? '<span class="bot-budget">Redneck AI vandaag: $' + BOT.spent.toFixed(2).replace('.', ',') + ' van $' + BOT.limit + ' gebruikt</span>' : '') + '</div>' +
+    '<form class="bot-in" id="bot-form"><textarea id="bot-q" rows="1" maxlength="800" placeholder="Bijv. twee nachten in Bend" aria-label="Vraag aan Redneck AI"' + (BOT.busy ? ' disabled' : '') + '></textarea><button class="bot-send" aria-label="Versturen"' + (BOT.busy ? ' disabled' : '') + '>' + I.send + '</button></form></div>';
 }
 function openBot() { openSheet(botHTML(), { type: 'bot' }); botScroll(); }
 function botPaint() {
@@ -1317,12 +1426,14 @@ function botLoop(step) {
   fetch('api/chat', { method: 'POST', headers: { 'content-type': 'application/json', 'x-crew-code': code }, body: JSON.stringify({ messages: BOT.msgs }) })
     .then(function (r) { return r.json().catch(function () { return { error: 'http' + r.status }; }).then(function (j) { j.httpStatus = r.status; return j; }); })
     .then(function (j) {
+      if (j.spent != null) { BOT.spent = j.spent; BOT.limit = j.limit; }
       if (j.error) return botFail(j.error);
+      if (j.spent != null) { BOT.spent = j.spent; BOT.limit = j.limit; }
       BOT.msgs.push({ role: 'assistant', content: j.content });
       var said = j.content.filter(function (c) { return c.type === 'text' && c.text.trim(); }).map(function (c) { return c.text.trim(); }).join('\n\n');
       if (said) BOT.log.push({ r: 'bot', t: said });
       if (j.sources && j.sources.length) BOT.log.push({ r: 'src', l: j.sources.filter(function (x) { return /^https:\/\//.test(x.url); }).slice(0, 6) });
-      if (j.stop_reason === 'refusal') BOT.log.push({ r: 'err', t: 'Daar kan de copiloot niet mee helpen.' });
+      if (j.stop_reason === 'refusal') BOT.log.push({ r: 'err', t: 'Daar kan Redneck AI niet mee helpen.' });
       var uses = j.content.filter(function (c) { return c.type === 'tool_use'; });
       if (j.stop_reason === 'tool_use' && uses.length) {
         var res = uses.map(function (u) {
@@ -1332,7 +1443,7 @@ function botLoop(step) {
         });
         BOT.msgs.push({ role: 'user', content: res }); botSave(); render();
         if (step < 8) return botLoop(step + 1);
-        BOT.log.push({ r: 'err', t: 'De copiloot deed te veel stappen achter elkaar en is gestopt. Kijk of de planning klopt.' });
+        BOT.log.push({ r: 'err', t: 'Redneck AI deed te veel stappen achter elkaar en is gestopt. Kijk of de planning klopt.' });
       }
       if (j.stop_reason === 'max_tokens' && !said) BOT.log.push({ r: 'err', t: 'Het antwoord werd te lang. Probeer een kortere vraag.' });
       BOT.busy = false; botSave(); botPaint();
@@ -1347,17 +1458,20 @@ function botActText(name, a) {
   if (name === 'bbq') return '🍖 BBQ-lijst: ' + (a.add || []).map(function (id) { var b = R.bbq.filter(function (x) { return x.id === id; })[0]; return b ? '+ ' + b.n : ''; }).concat((a.remove || []).map(function (id) { var b = R.bbq.filter(function (x) { return x.id === id; })[0]; return b ? '− ' + b.n : ''; })).filter(Boolean).join(', ');
   if (name === 'set_car') return '🔑 Auto: ' + carById(a.car).n;
   if (name === 'set_hotels') return '🛏️ Hotels: ' + a.level;
+  if (name === 'add_stop') return '📍 Toegevoegd aan de rit: ' + a.name;
+  if (name === 'remove_stop') return '📍 Eigen stop weggehaald';
+  if (name === 'save_plan') return '💾 Planning bewaard: ' + a.name;
   return name;
 }
 function botFail(err) {
   // drop the unanswered tail so the conversation stays valid: back to the last complete assistant answer
   while (BOT.msgs.length && !(BOT.msgs[BOT.msgs.length - 1].role === 'assistant' && !BOT.msgs[BOT.msgs.length - 1].content.some(function (c) { return c.type === 'tool_use'; }))) BOT.msgs.pop();
-  var t = { code: 'De copiloot vraagt om de crewcode.', nokey: 'De copiloot is nog niet aangezet: er staat geen API-sleutel in Azure.', timeout: 'Dat duurde te lang. Probeer het nog eens of stel een kortere vraag.', busy: 'Het is even druk. Probeer het over een minuut nog eens.', long: 'Het gesprek is te lang geworden. Begin een nieuw gesprek.', net: 'Geen verbinding met de copiloot. Ben je online?', http404: 'De copiloot werkt alleen in de Azure-versie van de app.', http405: 'De copiloot werkt alleen in de Azure-versie van de app.' }[err] || 'Er ging iets mis (' + err + '). Probeer het nog eens.';
+  var t = { code: 'Redneck AI vraagt om de crewcode.', nokey: 'Redneck AI staat nog niet aan: er is geen AI-model gekoppeld in Azure.', limit: 'Redneck AI heeft het budget van vandaag op ($' + (BOT.limit || 2) + ' per dag). Morgen kan het weer.', budget: 'Redneck AI kan het dagbudget nu niet controleren en zegt daarom even niets. Probeer het later nog eens.', timeout: 'Dat duurde te lang. Probeer het nog eens of stel een kortere vraag.', busy: 'Het is even druk. Probeer het over een minuut nog eens.', long: 'Het gesprek is te lang geworden. Begin een nieuw gesprek.', net: 'Geen verbinding met Redneck AI. Ben je online?', http404: 'Redneck AI werkt alleen in de Azure-versie van de app.', http405: 'Redneck AI werkt alleen in de Azure-versie van de app.' }[err] || 'Er ging iets mis (' + err + '). Probeer het nog eens.';
   BOT.log.push({ r: 'err', t: t }); BOT.busy = false; botSave(); botPaint();
   if (err === 'code') setTimeout(botCode, 200);
 }
 function botCode() {
-  var c = prompt('Crewcode voor de copiloot:', localStorage.getItem('rt27:code') || '');
+  var c = prompt('Crewcode voor Redneck AI:', localStorage.getItem('rt27:code') || '');
   if (c === null) return;
   localStorage.setItem('rt27:code', c.trim());
   var L = BOT.log, e = L.length - 1; // ask the same question again with the code
@@ -1764,7 +1878,7 @@ document.addEventListener('click', function (e) {
   if ((b = t.closest('[data-tab]'))) { setTab(b.getAttribute('data-tab')); return; }
   if (t.closest('[data-bot]')) { openBot(); return; }
   if ((b = t.closest('[data-bot-chip]'))) { botAsk(b.textContent); return; }
-  if (t.closest('[data-bot-undo]')) { if (BOT.undo) { S = sanitize(Object.assign(JSON.parse(JSON.stringify(DEF)), JSON.parse(BOT.undo))); BOT.undo = null; changed(); BOT.log.push({ r: 'act', t: '↩️ Teruggedraaid naar de planning van voor je laatste vraag' }); botSave(); botPaint(); } return; }
+  if (t.closest('[data-bot-undo]')) { if (BOT.undo) { S = sanitize(Object.assign(JSON.parse(JSON.stringify(DEF)), JSON.parse(BOT.undo))); MINE = null; BOT.undo = null; changed(); BOT.log.push({ r: 'act', t: '↩️ Teruggedraaid naar de planning van voor je laatste vraag' }); botSave(); botPaint(); } return; }
   if (t.closest('[data-bot-new]')) { if (BOT.busy) return; BOT.msgs = []; BOT.log = []; BOT.undo = null; botSave(); botPaint(); return; }
   if ((b = t.closest('[data-route]'))) {
     S.route = b.getAttribute('data-route'); changed();
@@ -1788,6 +1902,10 @@ document.addEventListener('click', function (e) {
   }
   if ((b = t.closest('[data-rn]'))) { toggleRn(b.getAttribute('data-rn')); render(); refreshSheet(); return; }
   if ((b = t.closest('[data-bbq]'))) { var on = toggleBbq(b.getAttribute('data-bbq')); if (on) toast('🍖 Op de lijst'); render(); refreshSheet(); return; }
+  if ((b = t.closest('[data-mine-del]'))) { var mid = b.getAttribute('data-mine-del'), mit = S.mine.filter(function (x) { return x.id === mid; })[0]; if (mit && confirm(mit.n + ' van de rit halen?')) { delMine(mid); changed(); refreshSheet(); toast('📍 Weggehaald'); } return; }
+  if (t.closest('[data-save-new]')) { var nm = prompt('Naam voor deze planning:', 'Route ' + S.route + ', ' + S.n.road + ' dagen onderweg'); if (nm !== null) { var sv = savePlan(nm); renderSaved(); toast(sv ? '💾 Bewaard: ' + sv : 'Bewaren lukte niet'); } return; }
+  if ((b = t.closest('[data-save-load]'))) { var ln = loadPlan(b.getAttribute('data-save-load')); if (ln) toast('💾 Geladen: ' + ln); return; }
+  if ((b = t.closest('[data-save-del]'))) { var sid = b.getAttribute('data-save-del'), sit = savedList().filter(function (x) { return x.id === sid; })[0]; if (sit && confirm('"' + sit.name + '" verwijderen?')) { delPlan(sid); renderSaved(); } return; }
   if ((b = t.closest('[data-bbq-open]')) && !t.closest('#mapfull')) { openBbq(b.getAttribute('data-bbq-open')); return; }
   if ((b = t.closest('[data-style]'))) { var stl = b.getAttribute('data-style'); if (setStyle(stl)) { changed(); toast(stl === 'sprint' ? '🏁 Snel naar San Francisco' : stl === 'basecamp' ? '⛺ Uitvalsbasis: lange ritten, vaker twee nachten' : '🛣️ Rondreizen'); } return; }
   if ((b = t.closest('[data-pin]'))) {
