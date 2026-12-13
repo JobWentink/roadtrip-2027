@@ -23,6 +23,7 @@ var I = (function () {
     users: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2A5 5 0 0 1 21 19"/>',
     reset: '<path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6"/><path d="M4 4v4.6h4.6"/>', minimize: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
     radio: '<rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8 17 3"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h4M6.5 15.5h4"/>',
+    send: '<path d="M5 12h14M13 6l6 6-6 6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
     play: '<path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/>', pause: '<path d="M8 5v14M16 5v14" stroke-width="3.2"/>',
     plane: '<path d="M10.2 21 12 15l6.5 1.8a1.5 1.5 0 0 0 .8-2.9L13 11.5 12.3 4a1.6 1.6 0 0 0-3.1.4L9.8 11 4 9.5 3 11l5.5 3L7 20z"/>',
     lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', unlock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7"/>',
@@ -37,9 +38,12 @@ var I = (function () {
 /* ------------------------------------------------------------------ state */
 var KEY = 'rt27:v4';
 var LIM = { nyc: [0, 5], sea: [1, 5], road: [4, 14], sf: [1, 6] };
+var LIMS = { road: [1, 3], sf: [1, 12] }; // stijl 'sprint': in 1–3 dagen naar San Francisco, daarna meer dagen in de stad
+var STYLES = ['normal', 'basecamp', 'sprint'];
+function limOf(k, s) { return s.style === 'sprint' && LIMS[k] ? LIMS[k] : LIM[k]; }
 var SEGS = ['nyc', 'sea', 'road', 'sf'];
 var DEF = { route: 'C', n: { nyc: 3, sea: 2, road: 8, sf: 3 }, car: 'ram', stay: 'mid', seaHome: true, plate: 'YALL 27', todo: [], eggs: [],
-  dep: R.flights.out.date, ret: R.flights.back.date, lock: true, domBooked: false, rn: [], station: 'yall', mig: 0 };
+  dep: R.flights.out.date, ret: R.flights.back.date, lock: true, domBooked: false, rn: [], station: 'yall', mig: 0, style: 'normal', stayAt: {}, bbq: [] };
 var S = (function () {
   var s; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { s = null; }
   s = Object.assign(JSON.parse(JSON.stringify(DEF)), s || {});
@@ -49,7 +53,12 @@ function sanitize(s) {
   if (!R.routes[s.route]) s.route = DEF.route;
   if (!carById(s.car)) s.car = DEF.car;
   if (['budget', 'mid', 'comfort'].indexOf(s.stay) < 0) s.stay = 'mid';
-  Object.keys(LIM).forEach(function (k) { var v = +s.n[k]; if (!(v >= LIM[k][0] && v <= LIM[k][1])) v = DEF.n[k]; s.n[k] = Math.round(v); });
+  if (STYLES.indexOf(s.style) < 0) s.style = 'normal';
+  if (!s.stayAt || typeof s.stayAt !== 'object' || Array.isArray(s.stayAt)) s.stayAt = {};
+  Object.keys(s.stayAt).forEach(function (k) { var v = Math.round(+s.stayAt[k]); if (v >= 1 && v <= 4 && k.length < 40) s.stayAt[k] = v; else delete s.stayAt[k]; });
+  if (!Array.isArray(s.bbq)) s.bbq = [];
+  s.bbq = s.bbq.filter(function (id) { return R.bbq.some(function (b) { return b.id === id; }); });
+  Object.keys(LIM).forEach(function (k) { var L = limOf(k, s), v = +s.n[k]; if (!(v >= L[0] && v <= L[1])) v = Math.max(L[0], Math.min(L[1], DEF.n[k])); s.n[k] = Math.round(v); });
   if (!Array.isArray(s.todo)) s.todo = []; if (!Array.isArray(s.eggs)) s.eggs = []; if (!Array.isArray(s.rn)) s.rn = [];
   s.plate = String(s.plate || DEF.plate).toUpperCase().slice(0, 8);
   if ((s.mig || 0) < 2) { if (s.ret === '2027-05-09') s.ret = DEF.ret; s.mig = 2; } // KLM-boeking: terug op 7 mei
@@ -65,7 +74,16 @@ function sanitize(s) {
   return s;
 }
 /* fixed flight dates: the days of the four parts always add up to the trip */
-function lim(k, s) { s = s || S; return k === 'nyc' && s.lock ? [1, LIM.nyc[1]] : LIM[k]; }
+function lim(k, s) { s = s || S; return k === 'nyc' && s.lock ? [1, LIM.nyc[1]] : limOf(k, s); }
+function setStyle(st) { // switch travel style and move days between road and San Francisco
+  if (STYLES.indexOf(st) < 0 || S.style === st) return false;
+  var was = S.style; S.style = st;
+  if (st === 'sprint') { S.prevRoad = S.n.road; var keep = Math.min(2, S.n.road); S.n.sf = Math.min(LIMS.sf[1], S.n.sf + S.n.road - keep); S.n.road = keep; }
+  else if (was === 'sprint') { var want = Math.max(LIM.road[0], Math.min(LIM.road[1], S.prevRoad || DEF.n.road)), give = want - S.n.road; S.n.road = want; S.n.sf = Math.max(LIM.sf[0], Math.min(LIM.sf[1], S.n.sf - give)); }
+  SEGS.forEach(function (k) { var L = lim(k); S.n[k] = Math.max(L[0], Math.min(L[1], S.n[k])); });
+  if (S.lock) fitTotal(S);
+  return true;
+}
 function tripLen(s) { return Math.round((pd(s.ret) - pd(s.dep)) / 864e5) + 1; }
 function minSum(s) { return SEGS.reduce(function (a, k) { return a + lim(k, s)[0]; }, 0); }
 function maxSum(s) { return SEGS.reduce(function (a, k) { return a + lim(k, s)[1]; }, 0); }
@@ -158,44 +176,102 @@ function mergeDays(x, y) {
     n: [], st: A.st.concat(B.st), fees: fees, p: (A.p || '') + ' ' + (B.p || ''), a: A.a, z: B.z, gm: gm, skip: (A.skip || []).concat([A.town])
   } };
 }
-function roadDays(route, n) {
-  var r = R.routes[route];
-  var list = r.days.map(function (id) { return { id: id, d: R.days[id] }; });
-  var extra = n - list.length;
-  r.extra.slice(0, Math.max(0, extra)).forEach(function (e) {
-    if (e.k === 'pre') {
-      list.forEach(function (x) { if (e.swap && e.swap[x.id]) { x.id = e.swap[x.id]; x.d = R.days[x.id]; } });
-      list.unshift({ id: e.id, d: R.days[e.id], bonus: true });
-    } else {
-      var i = -1; list.forEach(function (x, k) { if (x.id === e.after) i = k; });
-      list.splice(i + 1, 0, { id: e.id, d: R.days[e.id], stay: true, bonus: true });
-    }
-  });
-  var free = 0;
-  while (list.length < n) {
-    var bi = -1, bh2 = -1;
-    list.forEach(function (x, k) { if (k < list.length - 1 && !x.merged && !x.free && !(list[k + 1] && (list[k + 1].free || isRest(list[k + 1]))) && x.d.h > bh2) { bh2 = x.d.h; bi = k; } });
-    if (bi < 0) list.forEach(function (x, k) { if (k < list.length - 1 && !x.merged && !x.free && !(list[k + 1] && list[k + 1].free) && x.d.h > bh2) { bh2 = x.d.h; bi = k; } });
-    if (bi < 0) break;
-    list.splice(bi + 1, 0, freeDay(list[bi], ++free));
+function mergeBest(list, pins) { // merge the two consecutive days with the least driving
+  var best = -1, bh = 1e9;
+  for (var i = 0; i < list.length - 1; i++) {
+    if (pins && pins[list[i].d.town] >= 1) continue;
+    var h = list[i].d.h + list[i + 1].d.h; if (h < bh) { bh = h; best = i; }
   }
-  while (list.length > n) {
-    var ri = -1; list.forEach(function (x, k) { if (ri < 0 && isRest(x)) ri = k; });
+  if (best < 0) return false;
+  list.splice(best, 2, mergeDays(list[best], list[best + 1]));
+  return true;
+}
+function roadDays(route, n, o) {
+  o = o || S;
+  var style = o.style || 'normal', pins = o.stayAt || {};
+  if (style === 'sprint') return R.seq.sprint[Math.max(1, Math.min(3, n))].map(function (id) { return { id: id, d: R.days[id] }; });
+  var r = R.routes[route], free = 0, used = {}, camp = style === 'basecamp';
+  var list = r.days.map(function (id) { return { id: id, d: R.days[id] }; });
+  function stayFor(town) { // the route's own extra day for this town, if there is one left
+    for (var i = 0; i < r.extra.length; i++) {
+      var e = r.extra[i];
+      if (e.k === 'stay' && !used[e.id] && R.days[e.id].town === town && !list.some(function (x) { return x.id === e.id; })) { used[e.id] = 1; return { id: e.id, d: R.days[e.id], stay: true, bonus: true }; }
+    }
+    return null;
+  }
+  function extraDay(x) { return stayFor(x.d.town) || freeDay(x, ++free, camp); }
+  function nightsAt(t) { var c = 0; list.forEach(function (x, k) { if (k < list.length - 1 && x.d.town === t) c++; }); return c; }
+  function lastAt(t) { var j = -1; list.forEach(function (x, k) { if (k < list.length - 1 && x.d.town === t) j = k; }); return j; }
+  function pinned(x, k) { return k < list.length - 1 && pins[x.d.town] >= 1; }
+  if (camp) { // a few long drives, then a day out from the same bed
+    var D = Math.max(2, Math.min(list.length, Math.ceil((n + 1) / 2)));
+    while (list.length > D) mergeBest(list, null);
+    var slots = list.slice(0, -1).map(function (x, k) { return k; }).sort(function (a, b) { return list[b].d.h - list[a].d.h; });
+    var cnt = {};
+    for (var j = 0; j < n - list.length && slots.length; j++) cnt[slots[j % slots.length]] = (cnt[slots[j % slots.length]] || 0) + 1;
+    for (var k2 = list.length - 2; k2 >= 0; k2--) for (var c = 0; c < (cnt[k2] || 0); c++) list.splice(k2 + 1 + c, 0, extraDay(list[k2]));
+  } else {
+    r.extra.slice(0, Math.max(0, n - list.length)).forEach(function (e) {
+      used[e.id] = 1;
+      if (e.k === 'pre') {
+        list.forEach(function (x) { if (e.swap && e.swap[x.id]) { x.id = e.swap[x.id]; x.d = R.days[x.id]; } });
+        list.unshift({ id: e.id, d: R.days[e.id], bonus: true });
+      } else {
+        var i = -1; list.forEach(function (x, k) { if (x.id === e.after) i = k; });
+        list.splice(i + 1, 0, { id: e.id, d: R.days[e.id], stay: true, bonus: true });
+      }
+    });
+  }
+  Object.keys(pins).forEach(function (t) { // fixed number of nights in a town
+    var want = pins[t], guard = 12;
+    if (lastAt(t) < 0) return;
+    while (nightsAt(t) > want && guard--) {
+      var j3 = -1; list.forEach(function (x, k) { if (k < list.length - 1 && x.d.town === t && isRest(x)) j3 = k; });
+      if (j3 < 0) break; list.splice(j3, 1);
+    }
+    while (nightsAt(t) < want && guard--) { var at = lastAt(t); list.splice(at + 1, 0, extraDay(list[at])); }
+  });
+  var guard2 = 30;
+  while (list.length < n && guard2--) {
+    var bi = -1, bh2 = -1;
+    for (var pass = 0; pass < 3 && bi < 0; pass++) {
+      list.forEach(function (x, k) {
+        if (k >= list.length - 1 || x.merged || x.free || x.d.h <= bh2) return;
+        if (pass < 2 && pinned(x, k)) return;
+        if (pass < 2 && list[k + 1] && list[k + 1].free) return;
+        if (pass === 0 && isRest(list[k + 1])) return;
+        bh2 = x.d.h; bi = k;
+      });
+    }
+    if (bi < 0) break;
+    list.splice(bi + 1, 0, extraDay(list[bi]));
+  }
+  guard2 = 40;
+  while (list.length > n && guard2--) {
+    var ri = -1, fi = -1;
+    list.forEach(function (x, k) { if (pinned(x, k)) return; if (fi < 0 && x.free) fi = k; if (ri < 0 && isRest(x)) ri = k; });
+    if (fi >= 0) ri = fi;
     if (ri >= 0) { list.splice(ri, 1); continue; }
-    var best = 0, bh = 1e9;
-    for (var i = 0; i < list.length - 1; i++) { var h = list[i].d.h + list[i + 1].d.h; if (h < bh) { bh = h; best = i; } }
-    list.splice(best, 2, mergeDays(list[best], list[best + 1]));
+    if (!mergeBest(list, pins)) mergeBest(list, null);
   }
   return list;
 }
-function freeDay(x, k) {
+function freeDay(x, k, camp) {
   var d = x.d, town = d.town || 'onderweg';
   var ideas = (d.st || []).filter(function (id) { return R.pois[id]; }).slice(-4).map(function (id) { return R.pois[id].n + ': ' + R.pois[id].d; });
   return { id: 'free' + k + '-' + x.id, free: true, stay: true, bonus: true, d: {
-    t: 'Vrije dag in ' + town, s: 'Uitslapen, was draaien en de omgeving in',
+    t: (camp ? 'Dag vanuit ' : 'Vrije dag in ') + town, s: camp ? 'Zelfde bed, rondrijden zonder koffers' : 'Uitslapen, was draaien en de omgeving in',
     b: [['Ideeën', ideas.length ? ideas : ['Geen plannen. Slaap uit en kijk wat er in de buurt is.']]],
-    sl: (d.sl || town).replace(/\s*\(.*\)$/, '') + ' (extra nacht)', sx: '', n: [['tip', 'Vrije dag: koffers blijven staan en je rijdt hooguit een uurtje.']],
-    mi: 20, h: 0.5, art: d.art, st: (d.st || []).slice(-4), a: d.z, z: d.z, town: d.town, p: '' } };
+    sl: (d.sl || town).replace(/\s*\(.*\)$/, '') + ' (extra nacht)', sx: '', n: [['tip', camp ? 'De koffers blijven in de kamer. Rijd een rondje langs wat je gisteren hebt overgeslagen.' : 'Vrije dag: koffers blijven staan en je rijdt hooguit een uurtje.']],
+    mi: camp ? 60 : 20, h: camp ? 1.25 : 0.5, art: d.art, st: (d.st || []).slice(-4), a: d.z, z: d.z, town: d.town, p: '' } };
+}
+function sfDays(n) { // days in San Francisco: up to 6 written out, after that day trips and free days
+  if (R.seq.sf[n]) return R.seq.sf[n].map(function (id) { return { id: id, d: R.days[id] }; });
+  var L = R.seq.sf['6'].slice(0, -1).concat(R.seq.sfx.slice(0, n - 6)).map(function (id) { return { id: id, d: R.days[id] }; }), k = 0;
+  while (L.length < n - 1) L.push({ id: 'sffree' + (++k), d: { t: 'Vrije dag in San Francisco', s: 'De stad in, of gewoon niks', sl: 'San Francisco', sx: '', n: [], mi: 0, h: 0, art: 'sanfrancisco', st: ['landsend'],
+    b: [['Ideeën', ['Lands End: kliffenpad met uitzicht op de Golden Gate en de ruïnes van de Sutro Baths.', 'Met de ferry naar Sausalito of Angel Island.', 'Een wedstrijd van de Giants of de Warriors.']]] } });
+  L.push({ id: 'f3', d: R.days.f3 });
+  return L;
 }
 var P = null; // current plan cache
 function buildPlan() {
@@ -209,7 +285,7 @@ function buildPlan() {
     push('road', x.id, x.d, { from: from, merged: !!x.merged, stay: !!x.stay, bonus: !!x.bonus, free: !!x.free });
     from = x.d.town || from;
   });
-  R.seq.sf[n.sf].forEach(function (id) { push('sf', id, R.days[id]); });
+  sfDays(n.sf).forEach(function (x) { push('sf', x.id, x.d); });
   push('home', 'hm', R.days.hm);
   var road = out.filter(function (x) { return x.seg === 'road'; });
   // overnight groups on the road
@@ -221,7 +297,7 @@ function buildPlan() {
     groups.push(g);
   });
   var cnt = {}; out.forEach(function (x) { cnt[x.seg] = (cnt[x.seg] || 0) + 1; });
-  RADAR = null;
+  RADAR = null; BBQ = null;
   P = { days: out, road: road, groups: groups, cnt: cnt, total: out.length, start: out[0].date, end: out[out.length - 1].date,
         mi: road.reduce(function (s, x) { return s + x.d.mi; }, 0), h: road.reduce(function (s, x) { return s + x.d.h; }, 0) };
   return P;
@@ -319,6 +395,10 @@ function mapSVG(opt) {
   radar().forEach(function (o) {
     if (!o.checked) return;
     s += '<g class="m-rn" data-rn-open="' + o.it.id + '" role="button" aria-label="' + esc(o.it.n) + '"><circle cx="' + o.it.xy[0] + '" cy="' + o.it.xy[1] + '" r="' + 7 * k + '"/><text x="' + o.it.xy[0] + '" y="' + o.it.xy[1] + '" style="font-size:' + 9 * k + 'px">' + o.it.e + '</text></g>';
+  });
+  bbqRadar().forEach(function (o) {
+    if (!o.checked || !o.it.xy) return;
+    s += '<g class="m-rn" data-bbq-open="' + o.it.id + '" role="button" aria-label="' + esc(o.it.n) + '"><circle cx="' + o.it.xy[0] + '" cy="' + o.it.xy[1] + '" r="' + 7 * k + '"/><text x="' + o.it.xy[0] + '" y="' + o.it.xy[1] + '" style="font-size:' + 9 * k + 'px">' + o.it.e + '</text></g>';
   });
   var r = 7 * k, fs = 10 * k;
   function pin(cls, x, y, label, num, attr) {
@@ -454,7 +534,7 @@ function pbToggle() {
       if (wasTap && e.type === 'pointerup') {
         var now = Date.now();
         var hit = document.elementFromPoint(e.clientX, e.clientY);
-        if (hit && hit.closest && (hit.closest('[data-day]') || hit.closest('[data-secret]') || hit.closest('[data-seg]') || hit.closest('[data-rn-open]'))) { mapTap(hit); return; }
+        if (hit && hit.closest && (hit.closest('[data-day]') || hit.closest('[data-secret]') || hit.closest('[data-seg]') || hit.closest('[data-rn-open]') || hit.closest('[data-bbq-open]'))) { mapTap(hit); return; }
         if (now - lastTap < 300) { zoomAt(2, e.clientX, e.clientY); redraw(); lastTap = 0; } else lastTap = now;
       }
     }
@@ -464,7 +544,9 @@ function pbToggle() {
 })();
 function mapTap(t) {
   var d = t.closest('[data-day]'), s = t.closest('[data-secret]'), sg = t.closest('[data-seg]'), rn = t.closest('[data-rn-open]');
+  var bq = t.closest('[data-bbq-open]');
   if (rn) openRn(rn.getAttribute('data-rn-open'));
+  else if (bq) openBbq(bq.getAttribute('data-bbq-open'));
   else if (d) openDay(+d.getAttribute('data-day'));
   else if (s) openSecret(s.getAttribute('data-secret'));
   else if (sg) { var f = P.days.filter(function (x) { return x.seg === 'sea'; })[0]; if (f) openDay(f.i); }
@@ -540,6 +622,7 @@ function renderDuration() {
       '<div class="stepper"><button data-step="' + k + '" data-d="-1" aria-label="' + r[1] + ': dag minder"' + (canStep(k, -1) ? '' : ' disabled') + '>' + I.minus + '</button>' +
       '<output aria-live="polite">' + v + '</output><button data-step="' + k + '" data-d="1" aria-label="' + r[1] + ': dag meer"' + (canStep(k, 1) ? '' : ' disabled') + '>' + I.plus + '</button></div></div>';
   }).join('');
+  renderStyles();
   $('#lock-note').textContent = S.lock ? 'Vluchten liggen vast: geef je ergens een dag bij, dan schuift er elders een dag af. De route past zich vanzelf aan.' : 'Vrij plannen: de terugreisdatum schuift mee.';
   renderSuggest();
 }
@@ -575,7 +658,7 @@ function renderStops() {
     var sub = fD(st.from) + (st.nights > 1 ? ' – ' + fD(addD(st.from, st.nights)) : '');
     var right = st.seg === 'sea' && st.home ? 'bij Laurens' : st.seg === 'nyc' ? 'hotel' : st.end ? 'tot de vlucht' : '';
     h += '<li>' + leg + '<button class="stop ' + (st.seg === 'nyc' ? 'nyc' : st.seg === 'sea' ? 'start' : st.end ? 'end' : '') + '" data-stop="' + st.key + '"><span class="n">' + badge + '</span>' +
-      '<span class="nm">' + esc(st.town) + '<small>' + sub + '</small></span><span class="nights"><b>' + plural(st.nights, 'nacht', 'nachten') + '</b>' + right + '</span></button></li>';
+      '<span class="nm">' + esc(st.town) + (S.stayAt[st.town] && st.seg === 'road' ? ' 📌' : '') + '<small>' + sub + '</small></span><span class="nights"><b>' + plural(st.nights, 'nacht', 'nachten') + '</b>' + right + '</span></button></li>';
   });
   $('#stops').innerHTML = h;
   $('#route-gm').href = routeGm();
@@ -594,8 +677,9 @@ function renderTiles() {
 }
 var lastRouteDrawn = null;
 function renderPlan() {
-  renderHero(); renderRoutes(); renderDuration(); renderStops(); renderRadar(); renderTiles();
-  var key = S.route + S.n.road;
+  renderHero(); renderRoutes(); renderDuration(); renderStops(); renderRadar(); renderBbq(); renderTiles();
+  if (S.style === 'sprint') $('#proscons').insertAdjacentHTML('afterbegin', '<div class="note"><span class="ic">🏁</span><span>Reisstijl <b>Snel naar SF</b>: je rijdt de I-5 en de route hieronder telt pas weer als je terugschakelt (Plan › Tijd).</span></div>');
+  var key = S.route + S.n.road + S.style + JSON.stringify(S.stayAt);
   renderMapCard(key !== lastRouteDrawn); lastRouteDrawn = key;
 }
 
@@ -655,6 +739,8 @@ function openDay(i, dir) {
   if (x.seg === 'sea' && S.n.nyc && x === firstOf('sea')) h += '<div class="note' + (S.domBooked ? '' : ' warn') + '"><span class="ic">✈️</span><span>' + (S.domBooked ? 'Binnenlandse vlucht naar Seattle is geboekt.' : 'Binnenlandse vlucht New York → Seattle nog boeken.') + ' <button class="link inline" data-act="flights">Vluchten</button></span></div>';
   var rn = radar().filter(function (r) { return !r.far && r.x.i === i; });
   if (rn.length) h += '<h3 class="over" style="margin:22px 0 2px">🤠 Redneck Radar</h3><div class="rn-list">' + rn.map(rnRow).join('') + '</div>';
+  var bq = bbqRadar().filter(function (o) { return !o.far && o.x.i === i; });
+  if (bq.length) h += '<h3 class="over" style="margin:22px 0 2px">🍖 BBQ</h3><div class="rn-list">' + bq.map(bbqRow).join('') + '</div>';
   var sk = stops().filter(function (st) { return x.date >= st.from && x.date < addD(st.from, st.nights); })[0];
   if (d.sl) h += '<button class="sleep" ' + (sk ? 'data-stop="' + sk.key + '"' : '') + '><span class="ic">🛏️</span><span><b>' + esc(d.sl) + '</b><small>' + esc(d.sx || '') + '</small></span>' + (sk ? '<span class="go">Hotels ' + I.right + '</span>' : '') + '</button>';
   var st = d.st.filter(function (k) { return R.pois[k] && R.pois[k].c !== 'air'; });
@@ -704,6 +790,12 @@ function openStop(key) {
   if (st.seg === 'sea' && S.seaHome) h += '<details class="hl"><summary>Toch een hotel zoeken?' + I.down + '</summary><div class="hotels">' + links + '</div></details>';
   else h += '<h3 class="over" style="margin:22px 0 10px">Zoek een slaapplek</h3><div class="hotels">' + links + '</div><p class="small mute" style="margin:8px 0 0">Data en aantal personen staan al ingevuld. Kies gratis annuleren, dan kun je later nog schuiven.</p>';
   h += '<div class="sh-actions"><a class="btn block" href="https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(st.pl) + '" target="_blank" rel="noopener">' + I.nav + ' Navigeer naar ' + esc(st.town) + '</a></div>';
+  if (st.seg === 'road' && !st.end && S.style !== 'sprint') {
+    var pin = S.stayAt[st.town];
+    h += '<h3 class="over" style="margin:24px 0 8px">Nachten hier</h3><div class="step card"><div class="lb">' + esc(st.town) + '<small>' + (pin ? 'Vast op ' + plural(pin, 'nacht', 'nachten') + '. Je totaal aantal dagen onderweg blijft gelijk.' : 'Automatisch. Kies zelf, dan schuift de rest van de route mee.') + '</small></div>' +
+      '<div class="stepper"><button data-pin="' + esc(st.town) + '" data-d="-1" aria-label="Nacht minder"' + (st.nights > 1 ? '' : ' disabled') + '>' + I.minus + '</button><output>' + st.nights + '</output><button data-pin="' + esc(st.town) + '" data-d="1" aria-label="Nacht meer"' + (st.nights < 4 ? '' : ' disabled') + '>' + I.plus + '</button></div></div>' +
+      (pin ? '<button class="link" data-pin-reset="' + esc(st.town) + '" style="margin-top:8px">Terug naar automatisch</button>' : '');
+  }
   h += '<h3 class="over" style="margin:24px 0 4px">Dagen hier</h3><div class="mdays">' + st.days.map(miniDay).join('') + '</div>';
   var ids = st.days.map(function (x) { return x.i; }), rn = radar().filter(function (r) { return !r.far && ids.indexOf(r.x.i) >= 0; });
   if (rn.length) h += '<h3 class="over" style="margin:24px 0 4px">🤠 Redneck Radar</h3><div class="rn-list">' + rn.map(rnRow).join('') + '</div>';
@@ -802,6 +894,66 @@ function toggleRn(id) {
     if (R.redneck.concat(R.missions).filter(function (x) { return S.rn.indexOf(x.id) >= 0; }).length >= 5) egg('redneck');
   }
   return on;
+}
+
+/* ------------------------------------------------------------------ BBQ radar */
+var BBQ = null;
+function bbqRadar() {
+  if (BBQ) return BBQ;
+  BBQ = R.bbq.map(function (it) {
+    var best = null;
+    P.days.forEach(function (x) {
+      if (x.seg === 'home') return;
+      if (it.reg === 'nyc') { if (x.seg === 'nyc' && !best) best = { x: x, km: 0 }; return; }
+      if (x.seg === 'nyc') return;
+      var pts = x.seg === 'sea' ? [START] : x.seg === 'sf' ? [END] : dayPts(x), m = 1e9;
+      pts.forEach(function (q) { m = Math.min(m, dist(q, it.xy)); });
+      if (!best || m * KMU < best.km - 0.5) best = { x: x, km: m * KMU };
+    });
+    var o = { it: it, x: best && best.x, km: best ? best.km : 1e9, checked: S.bbq.indexOf(it.id) >= 0 };
+    o.far = !best || o.km > 60;
+    return o;
+  });
+  BBQ.sort(function (a, b) { return (a.far - b.far) || ((a.x ? a.x.i : 99) - (b.x ? b.x.i : 99)) || (a.km - b.km); });
+  return BBQ;
+}
+function bbqMeta(o) {
+  if (o.far) return o.it.reg === 'nyc' ? 'New York zit niet in je planning' : 'Niet op deze route · ' + esc(o.it.w);
+  return 'Dag ' + (o.x.i + 1) + ' · ' + fD(o.x.date) + ' · ' + (o.x.seg === 'road' ? kmTxt(o.km) : esc(o.it.w));
+}
+function bbqRow(o) {
+  return '<div class="rn' + (o.checked ? ' on' : '') + (o.far ? ' far' : '') + '"><button class="rn-main" data-bbq-open="' + o.it.id + '"><span class="em">' + o.it.e + '</span><span class="tx"><b>' + esc(o.it.n) + '</b><small>' + bbqMeta(o) + '</small><span class="rst">' + esc(o.it.s) + ' · ' + esc(o.it.w) + '</span></span></button>' +
+    '<button class="ck" role="checkbox" aria-checked="' + o.checked + '" data-bbq="' + o.it.id + '" aria-label="' + esc(o.it.n) + ' op de lijst"><i>' + I.check + '</i></button></div>';
+}
+function renderBbq() {
+  var L = bbqRadar(), near = L.filter(function (o) { return !o.far; }), far = L.filter(function (o) { return o.far; });
+  $('#bbq-sum').innerHTML = '<span class="pill"><b>' + near.length + '</b> op je route</span><span class="pill"><b>' + S.bbq.length + '</b> op de lijst</span>';
+  $('#bbq-list').innerHTML = near.map(bbqRow).join('') + (far.length ? '<details class="hl rn-far"><summary>Niet op deze route (' + far.length + ')' + I.down + '</summary>' + far.map(bbqRow).join('') + '</details>' : '');
+}
+function openBbq(id) {
+  var o = bbqRadar().filter(function (r) { return r.it.id === id; })[0]; if (!o) return;
+  var it = o.it, on = o.checked;
+  var h = '<div class="sh-pad sh-plain"><div class="rn-big">' + it.e + '</div><div class="over">BBQ · ' + esc(it.w) + '</div><h2 class="h1">' + esc(it.n) + '</h2><p class="lead" style="color:#dcdae3">' + esc(it.d) + '</p>';
+  h += '<div class="pills" style="margin-top:14px"><span class="pill"><b>' + esc(it.s) + '</b></span><span class="pill">' + bbqMeta(o) + '</span></div>';
+  if (it.tip) h += '<div class="note"><span class="ic">💡</span><span>' + esc(it.tip) + '</span></div>';
+  h += '<div class="note"><span class="ic">🕒</span><span>Veel barbecuezaken zijn op maandag of dinsdag dicht en stoppen als het vlees op is. Check de openingstijden voor je omrijdt.</span></div>';
+  h += '<div class="sh-actions"><button class="btn block' + (on ? '' : ' pri') + '" data-bbq="' + id + '">' + (on ? I.check + ' Staat op de lijst' : '🍖 Zet op de lijst') + '</button>' +
+    '<a class="btn block" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + I.nav + ' Op de kaart</a></div>';
+  if (!o.far) h += '<h3 class="over" style="margin:24px 0 4px">Op jullie planning</h3><div class="mdays">' + miniDay(o.x) + '</div>';
+  h += '</div>';
+  openSheet(h, { type: 'bbq', id: id });
+}
+function toggleBbq(id, on) {
+  var i = S.bbq.indexOf(id); if (on === undefined) on = i < 0;
+  if (on && i < 0) S.bbq.push(id); if (!on && i >= 0) S.bbq.splice(i, 1);
+  save(); BBQ = null;
+  return on;
+}
+function renderStyles() {
+  var ST = [['normal', 'Rondreizen', 'Elke dag verder'], ['basecamp', 'Uitvalsbasis', 'Lange ritten, vaker 2 nachten'], ['sprint', 'Snel naar SF', 'I-5 in 1–3 dagen']];
+  $('#styles').innerHTML = '<div class="over" style="margin:18px 0 8px">Reisstijl</div><div class="seg">' + ST.map(function (x) {
+    return '<button data-style="' + x[0] + '" aria-pressed="' + (S.style === x[0]) + '">' + x[1] + '<small>' + x[2] + '</small></button>';
+  }).join('') + '</div>';
 }
 
 /* ------------------------------------------------------------------ garage */
@@ -1023,6 +1175,193 @@ function renderBudget() {
   $('#todo-count').textContent = done + ' van ' + R.todo.length + ' geregeld';
 }
 
+/* ------------------------------------------------------------------ copiloot */
+// Chat met Claude via /api/chat. De tools draaien hier, op de planning in S.
+var BOT = (function () {
+  var b; try { b = JSON.parse(localStorage.getItem('rt27:bot') || 'null'); } catch (e) { b = null; }
+  b = b && Array.isArray(b.msgs) && Array.isArray(b.log) ? b : { msgs: [], log: [] };
+  b.busy = false; b.undo = null; return b;
+})();
+var BOT_CHIPS = ['Zet de BBQ-zaken op de lijst die op onze route liggen', 'Ik wil in één streep naar San Francisco en daar dagtochten doen', 'Een paar lange ritten en vaker 2 nachten op één plek', 'Welke route heeft de meeste barbecue?'];
+var SEGN = { nyc: 'New York', sea: 'Seattle', road: 'onderweg', sf: 'San Francisco' };
+var STYLEN = { normal: 'rondreizen', basecamp: 'uitvalsbasis', sprint: 'snel naar SF' };
+function botSave() { try { localStorage.setItem('rt27:bot', JSON.stringify({ msgs: BOT.msgs, log: BOT.log.slice(-60) })); } catch (e) {} }
+function roadLines(L, from) {
+  return L.map(function (x, k) {
+    var t = x.merged ? from + ' → ' + x.d.town + ' (twee etappes samen, slaat ' + x.d.skip.join(' en ') + ' over)' : x.d.t;
+    from = x.d.town || from;
+    return 'onderweg dag ' + (k + 1) + ': ' + t + ' · ' + hrs(x.d.h) + ' rijden, ' + Math.round(x.d.mi) + ' mijl' + (k < L.length - 1 ? ' · slapen in ' + x.d.town : '');
+  });
+}
+function bbqNear(L) { // which BBQ places lie on a list of road days
+  var out = [];
+  R.bbq.forEach(function (it) {
+    if (it.reg === 'nyc') return;
+    var m = 1e9, at = -1;
+    L.forEach(function (x, k) { dayPts(x).forEach(function (q) { var d = dist(q, it.xy); if (d < m) { m = d; at = k; } }); });
+    if (m * KMU <= 60) out.push(it.id + ' (' + it.n + ', onderweg dag ' + (at + 1) + ', ' + Math.round(m * KMU) + ' km van de route)');
+  });
+  return out;
+}
+function planText() {
+  var n = S.n, r = R.routes[S.route], L = [];
+  L.push('Vandaag: ' + iso(new Date()) + '. Reis ' + iso(P.start) + ' t/m ' + iso(P.end) + ' (' + P.total + ' dagen, vluchtdata ' + (S.lock ? 'vast' : 'vrij') + ').');
+  L.push('Delen: New York ' + n.nyc + ', Seattle ' + n.sea + ', onderweg ' + n.road + ', San Francisco ' + n.sf + '.');
+  L.push('Route ' + S.route + ' (' + r.name + '), stijl ' + S.style + ' (' + STYLEN[S.style] + '), hotels ' + S.stay + ', auto ' + carById(S.car).n + '.');
+  var pins = Object.keys(S.stayAt); L.push('Vaste nachten: ' + (pins.length ? pins.map(function (t) { return t + ' ' + S.stayAt[t]; }).join(', ') : 'geen'));
+  L.push('Dagen:');
+  P.days.forEach(function (x) {
+    var s = (x.i + 1) + ' ' + fD(x.date) + ' · ' + (SEGN[x.seg] || 'naar huis') + ' · ' + dayTitle(x);
+    if (x.seg === 'road') s += ' · ' + hrs(x.d.h) + ' rijden, ' + Math.round(x.d.mi) + ' mijl' + (x === P.road[P.road.length - 1] ? '' : ' · slapen in ' + x.d.town);
+    L.push(s);
+  });
+  L.push('Slaapplekken onderweg: ' + P.groups.filter(function (g) { return !g.end; }).map(function (g) { return g.town + ' ' + g.nights + (g.nights === 1 ? ' nacht' : ' nachten'); }).join(', ') + '.');
+  var bq = bbqRadar();
+  L.push('BBQ op de lijst: ' + (S.bbq.length ? bq.filter(function (o) { return o.checked; }).map(function (o) { return o.it.id + (o.far ? ' (niet op de route)' : ' (dag ' + (o.x.i + 1) + ')'); }).join(', ') : 'nog niets') + '.');
+  L.push('BBQ bij deze planning: ' + bq.filter(function (o) { return !o.far; }).map(function (o) { return o.it.id + ' dag ' + (o.x.i + 1) + (o.x.seg === 'road' ? ' ' + Math.round(o.km) + ' km' : ''); }).join(', ') + '.');
+  return L.join('\n');
+}
+function setPart(k, v) { // step one day at a time, like the +/- buttons
+  var guard = 30;
+  while (S.n[k] !== v && guard--) {
+    var d = v > S.n[k] ? 1 : -1; if (!canStep(k, d)) break;
+    var other = S.lock ? partner(k, d) : null; S.n[k] += d; if (other) S.n[other] -= d;
+  }
+  if (!S.lock) S.ret = iso(addD(pd(S.dep), sumN(S) - 1));
+}
+var BOT_DO = {
+  get_plan: function () { return planText(); },
+  set_route: function (a) { if (!R.routes[a.route]) return 'Fout: onbekende route'; S.route = a.route; return 'Route ' + a.route + ' gekozen.'; },
+  set_days: function (a) {
+    var k = a.part, L = lim(k); if (!SEGN[k]) return 'Fout: onbekend deel';
+    var want = Math.round(+a.days), was = S.n[k];
+    if (!(want >= L[0] && want <= L[1])) return 'Fout: ' + SEGN[k] + ' kan ' + L[0] + ' tot ' + L[1] + ' dagen zijn' + (S.style === 'sprint' && k === 'road' ? ' bij stijl sprint' : '') + '.';
+    setPart(k, want);
+    return S.n[k] === want ? SEGN[k] + ': ' + was + ' → ' + want + ' dagen.' : 'Lukte deels: ' + SEGN[k] + ' staat nu op ' + S.n[k] + ' (andere delen zitten aan hun grens).';
+  },
+  set_style: function (a) { if (STYLES.indexOf(a.style) < 0) return 'Fout: onbekende stijl'; if (S.style === a.style) return 'Stijl was al ' + a.style + '.'; setStyle(a.style); return 'Stijl ' + a.style + ' gekozen.'; },
+  set_nights: function (a) {
+    if (S.style === 'sprint') return 'Fout: bij stijl sprint zijn de slaapplekken vast. Kies eerst normal of basecamp.';
+    var towns = {}; R.routes[S.route].days.concat(R.routes[S.route].extra.map(function (e) { return e.id; })).forEach(function (id) { var d = R.days[id]; if (d && d.town && d.town !== 'San Francisco') towns[d.town.toLowerCase()] = d.town; });
+    var t = towns[String(a.town).trim().toLowerCase()];
+    if (!t) return 'Fout: ' + a.town + ' ligt niet op route ' + S.route + '. Plaatsen op deze route: ' + Object.keys(towns).map(function (k) { return towns[k]; }).join(', ') + '.';
+    var nn = Math.round(+a.nights);
+    if (!nn) { delete S.stayAt[t]; return t + ' weer automatisch.'; }
+    if (nn < 1 || nn > 4) return 'Fout: 1 tot 4 nachten.';
+    S.stayAt[t] = nn; buildPlan();
+    var g = P.groups.filter(function (x) { return x.town === t && !x.end; }), got = g.reduce(function (s, x) { return s + x.nights; }, 0);
+    return got === nn ? t + ': ' + nn + (nn === 1 ? ' nacht.' : ' nachten.') : 'Lukte niet helemaal: ' + t + ' heeft nu ' + got + ' nachten. Er zijn waarschijnlijk te weinig dagen onderweg (' + S.n.road + ').';
+  },
+  bbq: function (a) {
+    var bad = [], add = (a.add || []), rem = (a.remove || []);
+    add.forEach(function (id) { if (R.bbq.some(function (x) { return x.id === id; })) { if (S.bbq.indexOf(id) < 0) S.bbq.push(id); } else bad.push(id); });
+    rem.forEach(function (id) { var i = S.bbq.indexOf(id); if (i >= 0) S.bbq.splice(i, 1); });
+    BBQ = null; return 'BBQ-lijst bijgewerkt.' + (bad.length ? ' Onbekend: ' + bad.join(', ') : '');
+  },
+  set_car: function (a) { var c = carById(a.car); if (!c) return 'Fout: onbekende auto'; S.car = c.id; return 'Auto: ' + c.n + '.'; },
+  set_hotels: function (a) { if (['budget', 'mid', 'comfort'].indexOf(a.level) < 0) return 'Fout: onbekend niveau'; S.stay = a.level; return 'Hotels: ' + a.level + '.'; },
+  preview_route: function (a) {
+    if (!R.routes[a.route]) return 'Fout: onbekende route';
+    var st = STYLES.indexOf(a.style) >= 0 ? a.style : S.style, lm = st === 'sprint' ? LIMS.road : LIM.road;
+    var n = Math.max(lm[0], Math.min(lm[1], Math.round(+a.road_days) || S.n.road));
+    var L = roadDays(a.route, n, { style: st, stayAt: st === 'sprint' ? {} : S.stayAt });
+    var h = 0, mx = 0, mi = 0; L.forEach(function (x) { h += x.d.h; mi += x.d.mi; mx = Math.max(mx, x.d.h); });
+    return 'Voorbeeld (niets veranderd): route ' + a.route + ' (' + R.routes[a.route].name + '), stijl ' + st + ', ' + n + ' dagen onderweg. Totaal ' + hrs(h) + ' rijden, ' + Math.round(mi) + ' mijl, langste dag ' + hrs(mx) + '.\n' +
+      roadLines(L, 'Seattle').join('\n') + '\nBBQ langs deze route: ' + (bbqNear(L).join(', ') || 'geen') + '.';
+  }
+};
+var MUT = { set_route: 1, set_days: 1, set_style: 1, set_nights: 1, bbq: 1, set_car: 1, set_hotels: 1 };
+function botRun(name, input) {
+  var f = BOT_DO[name]; if (!f) return { t: 'Fout: onbekende tool', err: true };
+  var out;
+  try { out = f(input || {}); } catch (e) { return { t: 'Fout: ' + e.message, err: true }; }
+  if (MUT[name] && !/^Fout/.test(out)) { S = sanitize(S); changed(); out += '\n\nNieuwe planning:\n' + planText(); }
+  return { t: out, err: /^Fout/.test(out) };
+}
+function botLogHTML() {
+  if (!BOT.log.length) return '<p class="bot-empty">Vraag iets over de planning of laat de copiloot iets aanpassen. Alles wat hij verandert kun je terugdraaien.</p>';
+  return BOT.log.map(function (m) {
+    if (m.r === 'me') return '<div class="bm me">' + esc(m.t) + '</div>';
+    if (m.r === 'act') return '<div class="bm act">' + esc(m.t) + '</div>';
+    if (m.r === 'err') return '<div class="bm err">' + esc(m.t) + '</div>';
+    return '<div class="bm bot">' + esc(m.t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>') + '</div>';
+  }).join('');
+}
+function botHTML() {
+  return '<div class="sh-pad sh-plain bot-sh"><div class="over">Copiloot</div><h2 class="h1">Vraag het de copiloot</h2>' +
+    '<div class="bot-log" id="bot-log" aria-live="polite">' + botLogHTML() + (BOT.busy ? '<div class="bm bot typing"><i></i><i></i><i></i></div>' : '') + '</div>' +
+    (BOT.log.length ? '' : '<div class="bot-chips">' + BOT_CHIPS.map(function (c) { return '<button class="pill" data-bot-chip>' + esc(c) + '</button>'; }).join('') + '</div>') +
+    '<div class="bot-tools">' + (BOT.undo ? '<button class="pill" data-bot-undo>' + I.reset + ' Terugdraaien</button>' : '') + (BOT.log.length ? '<button class="pill" data-bot-new>Nieuw gesprek</button>' : '') + '</div>' +
+    '<form class="bot-in" id="bot-form"><textarea id="bot-q" rows="1" maxlength="800" placeholder="Bijv. twee nachten in Bend" aria-label="Vraag aan de copiloot"' + (BOT.busy ? ' disabled' : '') + '></textarea><button class="bot-send" aria-label="Versturen"' + (BOT.busy ? ' disabled' : '') + '>' + I.send + '</button></form></div>';
+}
+function openBot() { openSheet(botHTML(), { type: 'bot' }); botScroll(); }
+function botPaint() {
+  if (!sheetOpen || !CTX || CTX.type !== 'bot') return;
+  var q = $('#bot-q'), val = q ? q.value : '', foc = document.activeElement === q;
+  $('#sheet .body').innerHTML = botHTML(); botScroll();
+  var q2 = $('#bot-q'); if (q2) { q2.value = val; if (foc && !BOT.busy) q2.focus(); }
+}
+function botScroll() { var b = $('#sheet .body'); if (b) b.scrollTop = b.scrollHeight; }
+function botAsk(text) {
+  text = String(text || '').trim(); if (!text || BOT.busy) return;
+  BOT.undo = JSON.stringify(S);
+  BOT.log.push({ r: 'me', t: text });
+  var blk = { type: 'text', text: '<planning>\n' + planText() + '\n</planning>\n\n' + text }, last = BOT.msgs[BOT.msgs.length - 1];
+  if (last && last.role === 'user') last.content.push(blk); else BOT.msgs.push({ role: 'user', content: [blk] });
+  botSave(); botLoop(0);
+}
+function botLoop(step) {
+  BOT.busy = true; botPaint();
+  var code = localStorage.getItem('rt27:code') || '';
+  fetch('api/chat', { method: 'POST', headers: { 'content-type': 'application/json', 'x-crew-code': code }, body: JSON.stringify({ messages: BOT.msgs }) })
+    .then(function (r) { return r.json().catch(function () { return { error: 'http' + r.status }; }).then(function (j) { j.httpStatus = r.status; return j; }); })
+    .then(function (j) {
+      if (j.error) return botFail(j.error);
+      BOT.msgs.push({ role: 'assistant', content: j.content });
+      var said = j.content.filter(function (c) { return c.type === 'text' && c.text.trim(); }).map(function (c) { return c.text.trim(); }).join('\n\n');
+      if (said) BOT.log.push({ r: 'bot', t: said });
+      if (j.stop_reason === 'refusal') BOT.log.push({ r: 'err', t: 'Daar kan de copiloot niet mee helpen.' });
+      var uses = j.content.filter(function (c) { return c.type === 'tool_use'; });
+      if (j.stop_reason === 'tool_use' && uses.length) {
+        var res = uses.map(function (u) {
+          var o = botRun(u.name, u.input);
+          if (MUT[u.name] && !o.err) BOT.log.push({ r: 'act', t: botActText(u.name, u.input) });
+          return { type: 'tool_result', tool_use_id: u.id, content: o.t, is_error: o.err };
+        });
+        BOT.msgs.push({ role: 'user', content: res }); botSave(); render();
+        if (step < 8) return botLoop(step + 1);
+        BOT.log.push({ r: 'err', t: 'De copiloot deed te veel stappen achter elkaar en is gestopt. Kijk of de planning klopt.' });
+      }
+      if (j.stop_reason === 'max_tokens' && !said) BOT.log.push({ r: 'err', t: 'Het antwoord werd te lang. Probeer een kortere vraag.' });
+      BOT.busy = false; botSave(); botPaint();
+    })
+    .catch(function () { botFail('net'); });
+}
+function botActText(name, a) {
+  if (name === 'set_route') return '🗺️ Route ' + a.route + ': ' + R.routes[a.route].name;
+  if (name === 'set_days') return '📅 ' + SEGN[a.part] + ': ' + S.n[a.part] + ' dagen';
+  if (name === 'set_style') return '🧭 Reisstijl: ' + STYLEN[a.style];
+  if (name === 'set_nights') return '🛏️ ' + a.town + ': ' + (+a.nights ? a.nights + (+a.nights === 1 ? ' nacht' : ' nachten') : 'automatisch');
+  if (name === 'bbq') return '🍖 BBQ-lijst: ' + (a.add || []).map(function (id) { var b = R.bbq.filter(function (x) { return x.id === id; })[0]; return b ? '+ ' + b.n : ''; }).concat((a.remove || []).map(function (id) { var b = R.bbq.filter(function (x) { return x.id === id; })[0]; return b ? '− ' + b.n : ''; })).filter(Boolean).join(', ');
+  if (name === 'set_car') return '🔑 Auto: ' + carById(a.car).n;
+  if (name === 'set_hotels') return '🛏️ Hotels: ' + a.level;
+  return name;
+}
+function botFail(err) {
+  // drop the unanswered tail so the conversation stays valid: back to the last complete assistant answer
+  while (BOT.msgs.length && !(BOT.msgs[BOT.msgs.length - 1].role === 'assistant' && !BOT.msgs[BOT.msgs.length - 1].content.some(function (c) { return c.type === 'tool_use'; }))) BOT.msgs.pop();
+  var t = { code: 'De copiloot vraagt om de crewcode.', nokey: 'De copiloot is nog niet aangezet: er staat geen API-sleutel in Azure.', timeout: 'Dat duurde te lang. Probeer het nog eens of stel een kortere vraag.', busy: 'Het is even druk. Probeer het over een minuut nog eens.', long: 'Het gesprek is te lang geworden. Begin een nieuw gesprek.', net: 'Geen verbinding met de copiloot. Ben je online?', http404: 'De copiloot werkt alleen in de Azure-versie van de app.', http405: 'De copiloot werkt alleen in de Azure-versie van de app.' }[err] || 'Er ging iets mis (' + err + '). Probeer het nog eens.';
+  BOT.log.push({ r: 'err', t: t }); BOT.busy = false; botSave(); botPaint();
+  if (err === 'code') setTimeout(botCode, 200);
+}
+function botCode() {
+  var c = prompt('Crewcode voor de copiloot:', localStorage.getItem('rt27:code') || '');
+  if (c === null) return;
+  localStorage.setItem('rt27:code', c.trim());
+  var L = BOT.log, e = L.length - 1; // ask the same question again with the code
+  if (e > 0 && L[e].r === 'err' && L[e - 1].r === 'me') { var q = L[e - 1].t; L.splice(e - 1, 2); botAsk(q); }
+}
+
 /* ------------------------------------------------------------------ sheet */
 var sheetOpen = false, layers = [], CTX = null;
 function pushLayer(name) { layers.push(name); history.pushState({ layer: name }, ''); }
@@ -1036,7 +1375,7 @@ function openSheet(html, ctx, dir) {
 function refreshSheet() { // re-render the open sheet after a change
   if (!sheetOpen || !CTX) return;
   var b = $('#sheet .body'), top = b.scrollTop;
-  if (CTX.type === 'day') openDay(CTX.i); else if (CTX.type === 'stop') openStop(CTX.key); else if (CTX.type === 'rn') openRn(CTX.id); else if (CTX.type === 'flights') openFlights(); else return;
+  if (CTX.type === 'day') openDay(CTX.i); else if (CTX.type === 'stop') openStop(CTX.key); else if (CTX.type === 'rn') openRn(CTX.id); else if (CTX.type === 'bbq') openBbq(CTX.id); else if (CTX.type === 'flights') openFlights(); else return;
   b.scrollTop = top;
 }
 function hideSheet() {
@@ -1266,11 +1605,12 @@ var quips = {
 };
 
 /* ------------------------------------------------------------------ share */
-function planCode() { return [S.route, S.n.nyc, S.n.sea, S.n.road, S.n.sf, S.car, S.stay, S.seaHome ? 1 : 0, S.rn.join('~')].join('.'); }
+function planCode() { return [S.route, S.n.nyc, S.n.sea, S.n.road, S.n.sf, S.car, S.stay, S.seaHome ? 1 : 0, S.rn.join('~'), S.style, S.bbq.join('~'), Object.keys(S.stayAt).map(function (t) { return t.replace(/[^A-Za-z ]/g, '') + '_' + S.stayAt[t]; }).join('~')].join('.'); }
 function readCode(c) {
   var a = decodeURIComponent(String(c)).split('.'); if (a.length < 8) return false;
   var s = Object.assign({}, S, { route: a[0], n: { nyc: +a[1], sea: +a[2], road: +a[3], sf: +a[4] }, car: a[5], stay: a[6], seaHome: a[7] === '1' });
   if (a[8]) { var ok = R.redneck.concat(R.missions).map(function (x) { return x.id; }); s.rn = a[8].split('~').filter(function (x) { return ok.indexOf(x) >= 0; }); }
+  if (a.length > 9) { s.style = a[9]; s.bbq = a[10] ? a[10].split('~') : []; s.stayAt = {}; (a[11] || '').split('~').forEach(function (p) { var q = p.split('_'); if (q[0] && q[1]) s.stayAt[q[0]] = +q[1]; }); }
   S = sanitize(s); save(); return true;
 }
 function share() {
@@ -1331,6 +1671,7 @@ function renderCount() {
   else el.innerHTML = '<b>tot de volgende</b>';
 }
 function changed() { save(); render(); }
+window.__rt = { S: function () { return S; }, P: function () { return P; }, roadDays: roadDays, setStyle: setStyle, changed: changed, bbq: function () { return bbqRadar(); }, plan: function () { return planText(); }, run: function (n, a) { return botRun(n, a); } }; // voor tests
 function syncTodo(id, on) { var i = S.todo.indexOf(id); if (on && i < 0) S.todo.push(id); if (!on && i >= 0) S.todo.splice(i, 1); }
 function missionPassed() {
   var el = document.createElement('div'); el.className = 'passed'; el.innerHTML = '<b>Missie geslaagd!</b><span>Alle to-do’s zijn afgevinkt</span>';
@@ -1419,6 +1760,10 @@ function launchDone() {
 document.addEventListener('click', function (e) {
   var t = e.target, b;
   if ((b = t.closest('[data-tab]'))) { setTab(b.getAttribute('data-tab')); return; }
+  if (t.closest('[data-bot]')) { openBot(); return; }
+  if ((b = t.closest('[data-bot-chip]'))) { botAsk(b.textContent); return; }
+  if (t.closest('[data-bot-undo]')) { if (BOT.undo) { S = sanitize(Object.assign(JSON.parse(JSON.stringify(DEF)), JSON.parse(BOT.undo))); BOT.undo = null; changed(); BOT.log.push({ r: 'act', t: '↩️ Teruggedraaid naar de planning van voor je laatste vraag' }); botSave(); botPaint(); } return; }
+  if (t.closest('[data-bot-new]')) { if (BOT.busy) return; BOT.msgs = []; BOT.log = []; BOT.undo = null; botSave(); botPaint(); return; }
   if ((b = t.closest('[data-route]'))) {
     S.route = b.getAttribute('data-route'); changed();
     var rail = $('#rail'), i = Object.keys(R.routes).indexOf(S.route), w = rail.children[0].offsetWidth + 12;
@@ -1440,6 +1785,15 @@ document.addEventListener('click', function (e) {
     return;
   }
   if ((b = t.closest('[data-rn]'))) { toggleRn(b.getAttribute('data-rn')); render(); refreshSheet(); return; }
+  if ((b = t.closest('[data-bbq]'))) { var on = toggleBbq(b.getAttribute('data-bbq')); if (on) toast('🍖 Op de lijst'); render(); refreshSheet(); return; }
+  if ((b = t.closest('[data-bbq-open]')) && !t.closest('#mapfull')) { openBbq(b.getAttribute('data-bbq-open')); return; }
+  if ((b = t.closest('[data-style]'))) { var stl = b.getAttribute('data-style'); if (setStyle(stl)) { changed(); toast(stl === 'sprint' ? '🏁 Snel naar San Francisco' : stl === 'basecamp' ? '⛺ Uitvalsbasis: lange ritten, vaker twee nachten' : '🛣️ Rondreizen'); } return; }
+  if ((b = t.closest('[data-pin]'))) {
+    var tw = b.getAttribute('data-pin'), stp = stops().filter(function (x) { return x.town === tw && x.seg === 'road'; })[0];
+    if (stp) { S.stayAt[tw] = Math.max(1, Math.min(4, stp.nights + (+b.getAttribute('data-d')))); changed(); var nst = stops().filter(function (x) { return x.town === tw && x.seg === 'road'; })[0]; if (nst) openStop(nst.key); }
+    return;
+  }
+  if ((b = t.closest('[data-pin-reset]'))) { var tw2 = b.getAttribute('data-pin-reset'); delete S.stayAt[tw2]; changed(); var rst = stops().filter(function (x) { return x.town === tw2 && x.seg === 'road'; })[0]; if (rst) openStop(rst.key); else closeTop(); return; }
   if ((b = t.closest('[data-rn-open]')) && !t.closest('#mapfull')) { openRn(b.getAttribute('data-rn-open')); return; }
   if (t.closest('[data-rn-all]')) { $('#rn-list').dataset.all = '1'; renderRadar(); return; }
   if ((b = t.closest('[data-stop]'))) { openStop(b.getAttribute('data-stop')); return; }
@@ -1525,6 +1879,7 @@ document.addEventListener('change', function (e) {
   }
 });
 document.addEventListener('submit', function (e) {
+  if (e.target.id === 'bot-form') { e.preventDefault(); var q = $('#bot-q'); if (q && q.value.trim() && !BOT.busy) { var v0 = q.value; q.value = ''; botAsk(v0); } return; }
   if (e.target.id === 'sp-form') {
     e.preventDefault(); var v = $('#sp-cid').value.trim().replace(/[^a-zA-Z0-9]/g, '');
     if (v.length < 20) { toast('Dat lijkt geen Client ID'); return; }
@@ -1537,6 +1892,7 @@ document.addEventListener('submit', function (e) {
   setTimeout(function () { if (!tryCode(v)) toast('Nieuwe plaat: ' + v); }, 350);
 });
 document.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'bot-q') { e.preventDefault(); var f = $('#bot-form'); if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.m-pin')) { e.preventDefault(); mapTap(e.target); }
 });
 var ro = null;
@@ -1553,6 +1909,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var spBack = /[?&](code|error)=/.test(location.search);
   if (spBack) hsh = 'radio';
   setTab(hsh || 'plan', true);
+  if (/github\.io$/.test(location.hostname)) $('#bot-fab').hidden = true; // geen /api op GitHub Pages
   if (spBack) { $('#launch').classList.add('gone'); SP.back().then(function (after) { renderRadio(); if (after) makePlaylist(after); }); }
   else launch();
   // service worker

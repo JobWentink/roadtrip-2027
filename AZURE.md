@@ -28,6 +28,22 @@ Daarna gaat elke wijziging op `main` vanzelf naar Azure én naar GitHub Pages.
 > Kies je in stap 2 toch voor *Deployment source: GitHub*, dan maakt Azure zelf een tweede workflow aan.
 > Verwijder dan `.github/workflows/azure-static-web-app.yml`, anders wordt er dubbel gedeployd.
 
+## De copiloot aanzetten
+
+De copiloot is een Azure Function (`api/chat`) die Claude van Anthropic aanroept. Daarvoor zijn twee
+instellingen nodig in de Static Web App → **Settings** → **Environment variables** (tab *Production*):
+
+| Naam | Waarde |
+|---|---|
+| `ANTHROPIC_API_KEY` | een API-sleutel van [console.anthropic.com](https://console.anthropic.com) → *API keys* |
+| `CREW_CODE` | een code die je met de crew deelt; de app vraagt erom bij de eerste vraag |
+
+Zonder `ANTHROPIC_API_KEY` zegt de copiloot dat hij nog niet aan staat. Zonder `CREW_CODE` kan iedereen
+met de link hem gebruiken, en dus jouw API-tegoed opmaken. Zet in de Anthropic Console een
+maandlimiet (*Limits*) om verrassingen te voorkomen. Een vraag kost meestal een paar cent tot een dubbeltje.
+
+Verandert `js/data.js`, draai dan `node api/build-kb.js` zodat de copiloot dezelfde gegevens kent.
+
 ## Spotify en een nieuw adres
 
 Gebruik je de Spotify-koppeling (tab Radio)? Zet dan in het Spotify-dashboard bij je app

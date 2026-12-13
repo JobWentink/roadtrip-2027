@@ -1,13 +1,46 @@
 {
   "navigationFallback": {
     "rewrite": "/index.html",
-    "exclude": ["/img/*", "/css/*", "/js/*", "/fonts/*", "/icons/*", "/*.{json,webmanifest,js,png,jpg,avif,woff2}"]
+    "exclude": [
+      "/img/*",
+      "/css/*",
+      "/js/*",
+      "/fonts/*",
+      "/icons/*",
+      "/*.{json,webmanifest,js,png,jpg,avif,woff2}"
+    ]
   },
   "routes": [
-    { "route": "/sw.js", "headers": { "cache-control": "no-cache" } },
-    { "route": "/index.html", "headers": { "cache-control": "no-cache" } },
-    { "route": "/img/*", "headers": { "cache-control": "public, max-age=604800" } },
-    { "route": "/fonts/*", "headers": { "cache-control": "public, max-age=31536000, immutable" } }
+    {
+      "route": "/sw.js",
+      "headers": {
+        "cache-control": "no-cache"
+      }
+    },
+    {
+      "route": "/index.html",
+      "headers": {
+        "cache-control": "no-cache"
+      }
+    },
+    {
+      "route": "/img/*",
+      "headers": {
+        "cache-control": "public, max-age=604800"
+      }
+    },
+    {
+      "route": "/fonts/*",
+      "headers": {
+        "cache-control": "public, max-age=31536000, immutable"
+      }
+    },
+    {
+      "route": "/api/*",
+      "headers": {
+        "cache-control": "no-store"
+      }
+    }
   ],
   "mimeTypes": {
     ".avif": "image/avif",
@@ -18,5 +51,8 @@
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Robots-Tag": "noindex, nofollow"
+  },
+  "platform": {
+    "apiRuntime": "node:22"
   }
 }

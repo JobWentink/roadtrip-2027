@@ -26,7 +26,7 @@
 <meta name="claude:search" content="Mobiele planner voor een roadtrip langs de Amerikaanse westkust. Je kiest een route, stelt per stad het aantal dagen in, ziet op een kaart waar je slaapt, kiest een huurauto in een garage en ziet het budget per persoon. Donkere, kleurrijke stijl met geschilderde illustraties en verborgen easter eggs.">
 <link rel="preload" href="fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/passion-one-900.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=6">
+<link rel="stylesheet" href="css/app.css?v=8">
 </head>
 <body>
 <div class="launch on" id="launch" role="button" aria-label="Start de app">
@@ -76,6 +76,7 @@
         <div class="truler" id="truler"></div>
         <p class="lock-note" id="lock-note"></p>
         <div class="steps" id="steps"></div>
+        <div class="styles" id="styles"></div>
         <div class="quip" id="quip" aria-live="polite"></div>
         <div class="suggest card" id="suggest" hidden></div>
       </div>
@@ -103,8 +104,15 @@
         <div class="card rn-list" id="rn-mis"></div>
       </div>
 
+      <div class="sec" id="bbq-sec">
+        <div class="sec-h"><div><div class="over">05 · BBQ Radar</div><h2 class="h2">Brisket onderweg</h2></div></div>
+        <p class="lead" style="margin:-6px 0 12px">Barbecuezaken langs jullie route, van Brooklyn tot de Bay Area. Vink aan waar je wilt eten, dan staat het op de kaart en bij de juiste dag.</p>
+        <div class="pills" id="bbq-sum" style="margin-bottom:10px"></div>
+        <div class="card rn-list" id="bbq-list"></div>
+      </div>
+
       <div class="sec">
-        <div class="sec-h"><div><div class="over">05 · Wagen &amp; geld</div><h2 class="h2">De rest</h2></div></div>
+        <div class="sec-h"><div><div class="over">06 · Wagen &amp; geld</div><h2 class="h2">De rest</h2></div></div>
         <div class="tiles" id="tiles"></div>
       </div>
       <p class="foot">Indicaties van december 2026 · Werkt ook zonder bereik</p>
@@ -163,6 +171,7 @@
   </main>
 </div>
 
+<button class="bot-fab" id="bot-fab" data-bot aria-label="Copiloot: vraag of verander iets aan de planning"><span data-i="chat"></span>Copiloot</button>
 <nav class="nav" aria-label="Hoofdmenu"><div class="nav-in">
   <button data-tab="plan" data-i="map"><span>Plan</span></button>
   <button data-tab="dagen" data-i="cal"><span>Dagen</span></button>
@@ -187,8 +196,8 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="peek" id="peek" aria-hidden="true"><img src="img/bigfoot.avif" alt="" loading="lazy"></div>
 
-<script src="js/config.js?v=6"></script>
-<script src="js/data.js?v=6"></script>
-<script src="js/app.js?v=6"></script>
+<script src="js/config.js?v=8"></script>
+<script src="js/data.js?v=8"></script>
+<script src="js/app.js?v=8"></script>
 </body>
 </html>

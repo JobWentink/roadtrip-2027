@@ -1,0 +1,7 @@
+{
+  "name": "roadtrip-2027-api",
+  "private": true,
+  "description": "Copiloot voor de roadtrip-app: Azure Static Web Apps managed function",
+  "scripts": { "kb": "node build-kb.js" },
+  "dependencies": { "@anthropic-ai/sdk": "^1.20.0" }
+}

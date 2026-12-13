@@ -2,22 +2,28 @@
 
 De planner voor de roadtrip van **Joy, Coenraad, Laurens en Job**: (New York →) Seattle → de westkust → San Francisco, vanaf 22 april 2027.
 
-👉 **Open de app: https://jobwentink.github.io/roadtrip-2027/**
+👉 **Open de app: https://nice-desert-00cc5d203.5.azurestaticapps.net** (Azure, met copiloot)
+of https://jobwentink.github.io/roadtrip-2027/ (GitHub Pages, zonder copiloot)
 
 ## Wat zit erin
 
 Vijf tabbladen:
 
 - 🗺️ **Plan**
-  - **Vluchten**: heen (22 april) en terug (9 mei) liggen vast. Geef je ergens een dag bij, dan gaat er elders een dag af, en de route past zich vanzelf aan. Data aanpassen kan via het vluchtenblok of het menu.
+  - **Vluchten**: heen (22 april) en terug (7 mei) liggen vast. Geef je ergens een dag bij, dan gaat er elders een dag af, en de route past zich vanzelf aan. Data aanpassen kan via het vluchtenblok of het menu.
   - **Route**: kies A t/m D en bepaal met + en − hoeveel dagen je in New York, Seattle, op de weg en in San Francisco bent. Minder rijdagen? Dan worden etappes samengevoegd. Meer? Dan krijg je rustdagen op de mooiste plekken. Wordt een dag te lang, dan stelt de app een route voor die beter past.
+  - **Reisstijl**: *Rondreizen* (elke dag verder), *Uitvalsbasis* (een paar lange ritten en dan vaker twee nachten op één plek, met dagtochten) of *Snel naar SF* (via de I-5 in 1 tot 3 dagen, daarna meer dagen in San Francisco met dagtochten naar Napa, Point Reyes, Santa Cruz en Berkeley).
+  - **Nachten per plek**: tik op een slaapplek en kies hoeveel nachten je daar blijft. De rest van de route schuift mee.
   - **Slapen**: de kaart (▶ speelt de hele route af) en een lijst met elke slaapplek. Tik op een plek voor Booking.com, Airbnb en Google Maps, met de data al ingevuld.
   - **Redneck Radar**: rodeo’s, dirt track-races, dune buggies en honky-tonks langs de route. De app ziet op welke dag je erlangs komt en of het dan ook open is. Wat je aanvinkt komt op de kaart en in de dagplanning.
+  - **BBQ Radar**: 17 barbecuezaken in New York, Seattle, Oregon en Noord-Californië, met de dag waarop je erlangs komt.
   - **Exporteer**: route naar Google Maps, alles naar Google My Maps (.kml) en de dagen naar je agenda (.ics).
 - 📅 **Dagen**: de dagplanning. Tik op een dag en swipe naar de volgende.
 - 🚗 **Garage**: vijf huurauto’s, wat ze kosten voor jullie route en waar je ze ophaalt en inlevert.
 - 📻 **Radio**: een zender per stop (Y’all FM, Radio Cascadia, Pacific Coast…). Tik op een nummer om het in Spotify te openen, of maak met één tik een playlist (zie hieronder).
 - 💶 **Budget**: kosten per persoon, live doorgerekend, plus wat je wanneer moet regelen.
+
+**Copiloot** (knop rechtsonder, alleen op Azure): vraag in gewone taal wat je wilt, bijvoorbeeld *"twee nachten in Bend"*, *"in één ruk naar San Francisco"* of *"zet de BBQ op de lijst die op onze route ligt"*. De copiloot (Claude van Anthropic) past de planning aan en zegt wat er veranderd is. Met *Terugdraaien* zet je alles terug zoals het was voor je vraag.
 
 Rechtsboven deel je je plan met de groep. In het menu (•••) staan de crew, de vluchten en de geheimen: er zitten er 16 verstopt.
 
@@ -32,7 +38,7 @@ Tikken op een nummer werkt altijd. Wil je in één keer een hele playlist laten 
 
 ## Azure
 
-De app draait al op GitHub Pages. Op Azure zetten kan ook: zie [AZURE.md](AZURE.md).
+De app staat op Azure Static Web Apps, met de copiloot als Azure Function in `api/`. Instellen en bijwerken: zie [AZURE.md](AZURE.md).
 
 ## Op je telefoon
 
@@ -43,7 +49,7 @@ Daarna werkt alles ook zonder bereik.
 
 ## Goed om te weten
 
-- Wat je kiest en afvinkt blijft op je eigen telefoon. Er is geen server.
+- Wat je kiest en afvinkt blijft op je eigen telefoon. Alleen als je de copiloot iets vraagt, gaan je vraag en de planning naar de server en naar Claude.
 - Prijzen, tijden en regels zijn indicaties van december 2026: check altijd de officiële sites.
 - Rijtijden zijn pure rijtijd zonder stops of file, per dag nagerekend langs de stops uit het programma (OpenStreetMap-routes, geijkt op Google Maps). Reken met pauzes en fotostops op 1 à 2 uur extra per dag.
 - De pagina staat niet in zoekmachines, maar iedereen met de link kan hem openen.
@@ -55,6 +61,7 @@ Daarna werkt alles ook zonder bereik.
 - `js/data.js`: alle inhoud (routes, dagen, auto's, plekken, Redneck Radar, zenders, prijzen); hier pas je teksten aan
 - `js/config.js`: de Spotify Client ID
 - `js/app.js`: de logica
+- `api/chat/`: de copiloot (Azure Function). `api/chat/kb.json` maak je opnieuw met `node api/build-kb.js` als `js/data.js` verandert
 - `staticwebapp.config.json` en `.github/workflows/azure-static-web-app.yml`: voor Azure
 - `sw.js`: offline cache. Verhoog bij een update de versie (`CACHE`), dan krijgt iedereen de nieuwe versie
 - `.claude/skills/normaal-schrijven/SKILL.md`: schrijfregels voor de teksten in de app (geen AI-taal, geen reisbureauzinnen). Claude Code gebruikt die vanzelf als je hier teksten laat aanpassen
