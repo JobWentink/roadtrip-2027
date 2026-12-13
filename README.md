@@ -1,6 +1,6 @@
 # 🛻 West Coast Roadtrip 2027 · Y'all Edition
 
-De planner voor de roadtrip van **Joy, Coenraad en Laurens**: (New York →) Seattle → de westkust → San Francisco, vanaf 22 april 2027.
+De planner voor de roadtrip van **Joy, Coenraad, Laurens en Job**: (New York →) Seattle → de westkust → San Francisco, vanaf 22 april 2027.
 
 👉 **Open de app: https://jobwentink.github.io/roadtrip-2027/**
 
@@ -56,6 +56,7 @@ Daarna werkt alles ook zonder bereik.
 - `js/app.js`: de logica
 - `staticwebapp.config.json` en `.github/workflows/azure-static-web-app.yml`: voor Azure
 - `sw.js`: offline cache. Verhoog bij een update de versie (`CACHE`), dan krijgt iedereen de nieuwe versie
+- `.claude/skills/normaal-schrijven/SKILL.md`: schrijfregels voor de teksten in de app (geen AI-taal, geen reisbureauzinnen). Claude Code gebruikt die vanzelf als je hier teksten laat aanpassen
 - `fonts/anton.woff2`: het lettertype [Anton](https://fonts.google.com/specimen/Anton) (SIL Open Font License)
 
 ## Bijwerken

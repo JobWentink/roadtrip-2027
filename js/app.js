@@ -115,7 +115,7 @@ function fDL(d) { return WDL[d.getDay()] + ' ' + d.getDate() + ' ' + MO[d.getMon
 function fRange(a, b) { return a.getMonth() === b.getMonth() ? a.getDate() + '–' + b.getDate() + ' ' + MO[a.getMonth()] : a.getDate() + ' ' + MO[a.getMonth()] + ' – ' + b.getDate() + ' ' + MO[b.getMonth()]; }
 function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
 var HOL = {
-  '3-27': ['🧡', 'Koningsdag! Oranje aan en proosten op de koning, ook op 7.900 km van huis.'],
+  '3-27': ['🧡', 'Koningsdag. Neem iets oranjes mee voor de foto.'],
   '4-5': ['🌮', 'Cinco de Mayo: in de Mission en in veel Mexicaanse restaurants is het feest.'],
   '4-9': ['💐', 'Moederdag in de VS: restaurants zitten vol, dus reserveer als je ergens wilt eten.']
 };
@@ -219,7 +219,11 @@ function daySub(x) {
 function lenClass(h) { return h > 7.5 ? 'bad' : h > 5.5 ? 'warn' : ''; }
 
 /* ------------------------------------------------------------------ cost engine */
+function crewIcon(p) { return (p.role || '').split(' ')[0] || p.name[0]; }
+function crewAms() { return R.crew.filter(function (p) { return p.id !== 'L'; }); }
+function namesAms() { var n = crewAms().map(function (p) { return p.name; }); return n.length > 1 ? n.slice(0, -1).join(', ') + ' & ' + n[n.length - 1] : n.join(''); }
 function costs() {
+  var NA = crewAms().length, NT = R.crew.length;
   var C = R.cost, n = S.n, car = carById(S.car), fx = C.fx;
   var bigsur = P.days.some(function (x) { return x.id === 'fx1'; });
   var mi = P.mi + 80 + (bigsur ? 300 : 0), rent = n.road + (bigsur ? 1 : 0);
@@ -232,18 +236,18 @@ function costs() {
   var daysJC = P.total - 1, daysL = n.road + n.sf, buf = 1 + C.buffer / 100;
   var flJC = C.ocean + (n.nyc > 0 ? C.ns : 0);
   var food = C.food + C.act;
-  var jc = (nyc / 2 + shared / 3 + food * daysJC) / fx * buf + flJC;
-  var l = (shared / 3 + food * daysL) / fx * buf + C.laurens;
+  var jc = (nyc / NA + shared / NT + food * daysJC) / fx * buf + flJC;
+  var l = (shared / NT + food * daysL) / fx * buf + C.laurens;
   var rows = [
-    ['✈️ Vluchten', 'Oceaanticket' + (n.nyc > 0 ? ', New York → Seattle' : '') + ' en Laurens terug', (flJC * 2 + C.laurens), true],
+    ['✈️ Vluchten', 'Oceaanticket' + (n.nyc > 0 ? ', New York → Seattle' : '') + ' en Laurens terug', (flJC * NA + C.laurens), true],
     ['🛻 Huurauto', car.n + ' · ' + plural(rent, 'dag', 'dagen') + ', one-way en belastingen', carC / fx],
     [car.kwh ? '⚡ Stroom' : '⛽ Benzine', '± ' + nf(km(mi)) + ' km', fuel / fx],
     ['🛏️ Onderweg', plural(n.road - 1, 'nacht', 'nachten') + ' · ' + { budget: 'motels', mid: 'hotels', comfort: 'lodges & B&B’s' }[S.stay], road / fx],
     ['🌉 San Francisco', plural(n.sf, 'nacht', 'nachten'), sf / fx],
-    n.nyc ? ['🗽 New York', plural(n.nyc, 'nacht', 'nachten') + ' · Joy & Coenraad', nyc / fx] : null,
+    n.nyc ? ['🗽 New York', plural(n.nyc, 'nacht', 'nachten') + ' · zonder Laurens', nyc / fx] : null,
     ['☕ Seattle', S.seaHome ? 'Bij Laurens: gratis' : plural(n.sea, 'nacht', 'nachten') + ' hotel', sea / fx],
     ['🏞️ Parken', fees > C.pass ? 'Jaarpas (America the Beautiful)' : 'Losse toegang', parks / fx],
-    ['🍔 Eten & doen', '± $' + food + ' p.p. per dag, incl. fooi', food * (daysJC * 2 + daysL) / fx],
+    ['🍔 Eten & doen', '± $' + food + ' p.p. per dag, incl. fooi', food * (daysJC * NA + daysL) / fx],
     ['🅿️ Parkeren & tol', 'Indicatie', C.tolls / fx]
   ].filter(Boolean);
   var total = rows.reduce(function (s, r) { return s + r[2]; }, 0);
@@ -254,7 +258,7 @@ function costs() {
 function carTrip(c) { // car cost for the current plan, used in the garage
   var C = R.cost, rent = S.n.road, mi = P.mi + 80;
   var rentC = (C.oneway + c.rate * rent) * (1 + C.taxPct / 100), fuel = c.kwh ? mi * c.kwh * C.kwh : mi / c.mpg * C.gas;
-  return { rent: rentC / C.fx, fuel: fuel / C.fx, total: (rentC + fuel) / C.fx, pp: (rentC + fuel) / C.fx / 3 };
+  return { rent: rentC / C.fx, fuel: fuel / C.fx, total: (rentC + fuel) / C.fx, pp: (rentC + fuel) / C.fx / R.crew.length };
 }
 
 /* ------------------------------------------------------------------ map */
@@ -506,8 +510,8 @@ function renderDuration() {
   $('#tbar').innerHTML = segBar(false);
   $('#truler').innerHTML = '<span>' + fD(P.start) + '</span><span>' + fD(P.end) + '</span>';
   var rows = [
-    ['nyc', 'New York', n.nyc ? 'Joy & Coenraad · ' + plural(n.nyc, 'nacht', 'nachten') : 'Overslaan: rechtstreeks naar Seattle'],
-    ['sea', 'Seattle', 'Bij Laurens · crew compleet'],
+    ['nyc', 'New York', n.nyc ? namesAms() + ' · ' + plural(n.nyc, 'nacht', 'nachten') : 'Overslaan: rechtstreeks naar Seattle'],
+    ['sea', 'Seattle', 'Laurens sluit aan'],
     ['road', 'Roadtrip', hrs(P.h) + ' rijden · ' + nf(km(P.mi)) + ' km'],
     ['sf', 'San Francisco', 'Laatste dag = vliegdag naar huis']
   ];
@@ -529,15 +533,15 @@ function renderSuggest() {
 }
 function stops() { // every place you sleep, in order
   var L = [], n = S.n;
-  if (n.nyc) { var f = firstOf('nyc'); L.push({ key: 'nyc', town: 'New York', pl: place('New York'), nights: n.nyc, from: f.date, days: P.days.filter(function (x) { return x.seg === 'nyc'; }), art: 'nyc', adults: 2, seg: 'nyc' }); }
+  if (n.nyc) { var f = firstOf('nyc'); L.push({ key: 'nyc', town: 'New York', pl: place('New York'), nights: n.nyc, from: f.date, days: P.days.filter(function (x) { return x.seg === 'nyc'; }), art: 'nyc', adults: crewAms().length, seg: 'nyc' }); }
   var s0 = firstOf('sea');
-  L.push({ key: 'sea', town: 'Seattle', pl: place('Seattle'), nights: n.sea, from: s0.date, days: P.days.filter(function (x) { return x.seg === 'sea'; }), art: 'seattle', adults: 3, seg: 'sea', home: S.seaHome });
+  L.push({ key: 'sea', town: 'Seattle', pl: place('Seattle'), nights: n.sea, from: s0.date, days: P.days.filter(function (x) { return x.seg === 'sea'; }), art: 'seattle', adults: R.crew.length, seg: 'sea', home: S.seaHome });
   P.groups.forEach(function (g, i) {
     if (g.end) return;
-    L.push({ key: 'g' + i, gi: i, town: g.town, pl: place(g.town), nights: g.nights, from: g.days[0].date, days: g.days, art: g.days[0].d.art, adults: 3, seg: 'road', g: g, sl: g.days[g.days.length - 1].d });
+    L.push({ key: 'g' + i, gi: i, town: g.town, pl: place(g.town), nights: g.nights, from: g.days[0].date, days: g.days, art: g.days[0].d.art, adults: R.crew.length, seg: 'road', g: g, sl: g.days[g.days.length - 1].d });
   });
   var last = P.road[P.road.length - 1];
-  L.push({ key: 'sf', town: 'San Francisco', pl: place('San Francisco'), nights: n.sf, from: last.date, days: [last].concat(P.days.filter(function (x) { return x.seg === 'sf'; })), art: 'sanfrancisco', adults: 3, seg: 'sf', end: true, g: P.groups[P.groups.length - 1] });
+  L.push({ key: 'sf', town: 'San Francisco', pl: place('San Francisco'), nights: n.sf, from: last.date, days: [last].concat(P.days.filter(function (x) { return x.seg === 'sf'; })), art: 'sanfrancisco', adults: R.crew.length, seg: 'sf', end: true, g: P.groups[P.groups.length - 1] });
   return L;
 }
 function renderStops() {
@@ -567,7 +571,7 @@ function renderTiles() {
   var c = carById(S.car), ct = carTrip(c), k = costs();
   $('#tiles').innerHTML =
     '<button class="tile card press" data-tab="garage"><img src="' + img('car-' + c.art) + '" alt="" loading="lazy"><span class="k">Wagen</span><span class="v" style="font-size:20px">' + esc(c.n) + '</span><span class="s">' + eur(ct.pp) + ' p.p. incl. ' + (c.kwh ? 'stroom' : 'benzine') + '</span></button>' +
-    '<button class="tile card press" data-tab="budget"><span class="k">Budget p.p.</span><span class="v">' + eur(k.jc) + '</span><span class="s">Joy & Coenraad, alles incl. vluchten</span><span class="v" style="font-size:22px;margin-top:8px">' + eur(k.l) + '</span><span class="s">Laurens, vanaf Seattle</span><span class="go">' + I.right + '</span></button>';
+    '<button class="tile card press" data-tab="budget"><span class="k">Budget p.p.</span><span class="v">' + eur(k.jc) + '</span><span class="s">' + esc(namesAms()) + ', alles incl. vluchten</span><span class="v" style="font-size:22px;margin-top:8px">' + eur(k.l) + '</span><span class="s">Laurens, vanaf Seattle</span><span class="go">' + I.right + '</span></button>';
 }
 var lastRouteDrawn = null;
 function renderPlan() {
@@ -675,7 +679,7 @@ function openStop(key) {
   var co = addD(st.from, st.nights), h = '';
   h += '<div class="sh-hero"><img src="' + img(st.art) + '" alt=""></div><div class="sh-head"><div class="over">Slaapplek · ' + plural(st.nights, 'nacht', 'nachten') + '</div><h2 class="h1">' + esc(st.town) + '</h2>' +
     '<p class="lead">In ' + fD(st.from) + ' · uit ' + fD(co) + ' · ' + plural(st.adults, 'persoon', 'personen') + '</p></div><div class="sh-pad">';
-  var tip = st.seg === 'nyc' ? [R.days.d1.sl, R.days.d1.sx] : st.seg === 'sea' ? ['Bij Laurens', S.seaHome ? 'Gratis, met de beste gids van de stad' : 'Jullie kozen in Budget voor een hotel'] : st.sl ? [st.sl.sl, st.sl.sx] : null;
+  var tip = st.seg === 'nyc' ? [R.days.d1.sl, R.days.d1.sx] : st.seg === 'sea' ? ['Bij Laurens', S.seaHome ? 'Gratis, en Laurens weet waar je moet eten' : 'Jullie kozen in Budget voor een hotel'] : st.sl ? [st.sl.sl, st.sl.sx] : null;
   if (tip) h += '<div class="sleep"><span class="ic">🛏️</span><span><b>' + esc(tip[0]) + '</b><small>' + esc(tip[1] || '') + '</small></span></div>';
   var links = hotelLinks(st).map(function (l, i) { return '<a class="btn' + (i ? '' : ' pri') + '" href="' + l[1] + '" target="_blank" rel="noopener">' + l[0] + '</a>'; }).join('');
   if (st.seg === 'sea' && S.seaHome) h += '<details class="hl"><summary>Toch een hotel zoeken?' + I.down + '</summary><div class="hotels">' + links + '</div></details>';
@@ -775,7 +779,7 @@ function toggleRn(id) {
   save(); RADAR = null;
   if (on) {
     var it = R.redneck.filter(function (x) { return x.id === id; })[0] || R.missions.filter(function (x) { return x.id === id; })[0];
-    toast((it ? it.e + ' ' : '') + '+1 Yeehaw-punt');
+    toast((it ? it.e + ' ' : '') + 'Op de lijst');
     if (R.redneck.concat(R.missions).filter(function (x) { return S.rn.indexOf(x.id) >= 0; }).length >= 5) egg('redneck');
   }
   return on;
@@ -984,13 +988,13 @@ function renderBudget() {
   $('#ppl').innerHTML = crew.map(function (p) {
     var amt = p.id === 'L' ? k.l : k.jc;
     var sub = p.id === 'L' ? 'Vanaf Seattle · ' + plural(S.n.road + S.n.sf, 'dag', 'dagen') + ' mee' : 'Alles incl. vluchten · ' + plural(P.total, 'dag', 'dagen');
-    return '<div class="person card"><span class="av" style="background:' + p.color + '">' + p.name[0] + '</span><span class="nm">' + esc(p.name) + '<small>' + sub + '</small></span><span class="amt">' + eur(amt) + '</span></div>';
+    return '<div class="person card"><span class="av" style="background:' + p.color + '">' + crewIcon(p) + '</span><span class="nm">' + esc(p.name) + '<small>' + sub + '</small></span><span class="amt">' + eur(amt) + '</span></div>';
   }).join('');
   $$('#stay-seg button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-stay') === S.stay)); });
   $('#sea-home').setAttribute('aria-checked', String(S.seaHome));
   var max = Math.max.apply(null, k.rows.map(function (r) { return r[2]; }));
   $('#rows').innerHTML = k.rows.map(function (r) { return '<li><span>' + r[0] + '<small>' + esc(r[1]) + '</small></span><b>' + eur(r[2]) + '</b><span class="meter"><i style="width:' + Math.max(1, r[2] / max * 100) + '%"></i></span></li>'; }).join('') +
-    '<li><span><b>Totaal groep</b><small>Drie personen samen</small></span><b>' + eur(k.total) + '</b></li>';
+    '<li><span><b>Totaal groep</b><small>' + plural(R.crew.length, 'persoon', 'personen') + ' samen</small></span><b>' + eur(k.total) + '</b></li>';
   var now = new Date();
   $('#todo').innerHTML = R.todo.map(function (t) {
     var done = S.todo.indexOf(t.id) >= 0;
@@ -1057,14 +1061,14 @@ window.addEventListener('popstate', function () {
 /* ------------------------------------------------------------------ flights */
 function yymmdd(d) { return iso(d).slice(2).replace(/-/g, ''); }
 function openFlights() {
-  var dd = domDate(), h = '<div class="sh-hero"><img src="' + img('flight') + '" alt=""></div><div class="sh-head"><div class="over">Vluchten</div><h2 class="h1">Heen & terug</h2><p class="lead">De oceaanvluchten zijn geboekt: die data liggen vast. De rest van het plan schuift eromheen.</p></div><div class="sh-pad">';
+  var dd = domDate(), h = '<div class="sh-hero"><img src="' + img('flight') + '" alt=""></div><div class="sh-head"><div class="over">Vluchten</div><h2 class="h1">Heen & terug</h2><p class="lead">De vluchten over de oceaan zijn geboekt. Verandert een datum, dan rekent de app de dagen opnieuw uit.</p></div><div class="sh-pad">';
   h += '<div class="fl-edit card"><label><span>✈️ Heen · Amsterdam → ' + (S.n.nyc ? 'New York' : 'Seattle') + '</span><input type="date" id="f-dep" value="' + S.dep + '" min="2027-01-01" max="2027-12-31"></label>' +
     '<label><span>✈️ Terug · San Francisco → Amsterdam</span><input type="date" id="f-ret" value="' + S.ret + '" min="2027-01-01" max="2027-12-31"></label>' +
     '<p class="small mute" style="margin:6px 2px 0">Landing in Amsterdam: ' + fDL(addD(pd(S.ret), 1)) + ' (nachtvlucht). Klopt een datum niet met jullie boeking? Pas hem hier aan.</p></div>';
   h += '<button class="toggle card" id="lock-t" role="switch" aria-checked="' + S.lock + '" style="margin-top:10px"><span>Data liggen vast<small>Dag erbij = elders een dag eraf</small></span><span class="sw"></span></button>';
   if (S.n.nyc && dd) {
-    var q = 'https://www.skyscanner.nl/transport/vluchten/nyca/sea/' + yymmdd(dd) + '/?adultsv2=2&cabinclass=economy&rtn=0';
-    var g = 'https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights from New York to Seattle on ' + iso(dd) + ' one way 2 adults');
+    var q = 'https://www.skyscanner.nl/transport/vluchten/nyca/sea/' + yymmdd(dd) + '/?adultsv2=' + crewAms().length + '&cabinclass=economy&rtn=0';
+    var g = 'https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights from New York to Seattle on ' + iso(dd) + ' one way ' + crewAms().length + ' adults');
     h += '<h3 class="over" style="margin:26px 0 8px">Nog te boeken</h3><div class="card dom"><div class="dom-h"><b>New York → Seattle</b><span>' + fDL(dd) + ' · 2 personen</span></div>' +
       '<p class="small mute">Rechtstreeks ± 6 uur (Alaska, Delta, JetBlue vanaf JFK of Newark). Vroeg vliegen = ’s middags al bij Laurens. Dag verschuiven? Gebruik de knoppen bij New York en Seattle in Plan.</p>' +
       '<div class="hotels"><a class="btn pri" href="' + q + '" target="_blank" rel="noopener">Skyscanner</a><a class="btn" href="' + g + '" target="_blank" rel="noopener">Google Flights</a></div>' +
@@ -1143,7 +1147,7 @@ function download(name, type, text) {
   toast('⬇️ ' + name + ' gedownload');
 }
 function openExport() {
-  var h = '<div class="sh-pad sh-plain"><div class="over">Meenemen</div><h2 class="h1">Exporteer je route</h2><p class="lead">Zet het plan in de apps die je onderweg toch al open hebt.</p>' +
+  var h = '<div class="sh-pad sh-plain"><div class="over">Meenemen</div><h2 class="h1">Exporteer je route</h2><p class="lead">Zet het plan in Google Maps of in je agenda.</p>' +
     '<div class="exp card"><div class="exp-h"><span class="ei">🗺️</span><span><b>Google Maps · navigeren</b><small>Opent de route met je slaapplekken als tussenstops (max. 9).</small></span></div><a class="btn pri block" href="' + routeGm() + '" target="_blank" rel="noopener">' + I.nav + ' Open in Google Maps</a></div>' +
     '<div class="exp card"><div class="exp-h"><span class="ei">📍</span><span><b>Google My Maps · alles op één kaart</b><small>Slaapplekken, rijdagen, highlights en je Redneck Radar-lijst.</small></span></div>' +
     '<button class="btn block" data-act="kml">' + I.down2 + ' Download .kml</button><ol class="steps-ol"><li>Open <a href="https://www.google.com/mymaps" target="_blank" rel="noopener">google.com/mymaps</a> en maak een nieuwe kaart.</li><li>Kies <b>Importeren</b> en selecteer het bestand.</li><li>Delen met de crew: de kaart staat daarna ook in Google Maps onder <b>Opgeslagen → Kaarten</b>.</li></ol></div>' +
@@ -1161,7 +1165,7 @@ var EGGS = [
   ['goonies', '💀', 'Goonies', 'Astoria heeft een geheim.'],
   ['doubtfire', '🧹', 'Hellooo!', 'Ook in San Francisco twinkelt iets.'],
   ['yeehaw', '🤠', 'Yeehaw!', 'Wat roept een cowboy? Zet het op je nummerplaat.'],
-  ['karl', '🌫️', 'Karl the Fog', 'De mist van San Francisco heeft een naam. Nummerplaat!'],
+  ['karl', '🌫️', 'Karl the Fog', 'De mist van San Francisco heeft een naam. Probeer die als nummerplaat.'],
   ['cheat', '🎮', 'Cheater', 'Een beroemde cheatcode van zeven letters.'],
   ['oranje', '🧡', 'Oranje boven', 'Laat op je plaat zien waar je vandaan komt.'],
   ['speed', '⏱️', 'Speedrun', 'Maak de roadtrip zo kort mogelijk.'],
@@ -1176,7 +1180,7 @@ function egg(id, silent) {
   S.eggs.push(id); save();
   var e = EGGS.filter(function (x) { return x[0] === id; })[0];
   if (e && !silent) toast(e[1] + ' Geheim ontgrendeld: ' + e[2] + ' (' + S.eggs.length + '/' + EGGS.length + ')', true);
-  if (S.eggs.length === EGGS.length) setTimeout(function () { rain(['🏆', '🤠', '🛻', '🦶'], 40); toast('🏆 Alle geheimen gevonden. Jullie zijn klaar voor Amerika.', true); }, 2600);
+  if (S.eggs.length === EGGS.length) setTimeout(function () { rain(['🏆', '🤠', '🛻', '🦶'], 40); toast('🏆 Alle geheimen gevonden.', true); }, 2600);
 }
 var tT = 0;
 function toast(t, isEgg) {
@@ -1212,7 +1216,7 @@ var CODES = {
   YEEHAW: function () { rain(['🤠', '🐎', '🌵'], 30); egg('yeehaw'); },
   KARL: function () { fog(); egg('karl'); },
   KARLTHEFOG: function () { fog(); egg('karl'); },
-  HESOYAM: function () { toast('🎮 CHEAT ACTIVATED · +$250.000 … op een andere planeet', true); if (navigator.vibrate) navigator.vibrate(200); setTimeout(function () { egg('cheat'); }, 2700); },
+  HESOYAM: function () { toast('🎮 Cheat geactiveerd. Het budget blijft helaas hetzelfde.', true); if (navigator.vibrate) navigator.vibrate(200); setTimeout(function () { egg('cheat'); }, 2700); },
   ORANJE: function () { document.body.classList.toggle('oranje'); egg('oranje'); },
   NL: function () { document.body.classList.toggle('oranje'); egg('oranje'); },
   HONK: function () { horn(); egg('honk'); },
@@ -1236,10 +1240,10 @@ function logoTap() {
   if (logoTaps.length >= 5) { logoTaps = []; horn(); toast('📯 HOOONK!'); egg('honk'); }
 }
 var quips = {
-  'nyc-0': 'Geen New York? Jullie vliegen rechtstreeks naar Seattle.', 'nyc-5': 'Vijf dagen New York. De Naked Cowboy kent jullie straks bij naam.',
-  'sea-1': 'Laurens: “Serieus? Eén dag?”', 'sea-5': 'Laurens is stiekem heel blij.',
-  'road-4': '⏱️ Speedrun! Reken op lange dagen achter het stuur.', 'road-10': '🐢 Pensionado-modus: elke dag een uitslaapdag.',
-  'sf-1': 'Aankomen, slapen, vliegen. Karl the Fog zwaait jullie uit.', 'sf-5': 'Vijf dagen San Francisco: tijd voor Big Sur én Silicon Valley.', 'sf-6': 'Zes dagen Bay Area. Jullie krijgen bijna een postcode.'
+  'nyc-0': 'Geen New York: jullie vliegen rechtstreeks naar Seattle.', 'nyc-5': 'Vijf dagen New York. Genoeg tijd voor Brooklyn en een middag Coney Island.',
+  'sea-1': 'Eén dag Seattle: Laurens ophalen en de volgende ochtend door.', 'sea-5': 'Vijf dagen Seattle, met ruimte voor een dagtrip.',
+  'road-4': 'Korte roadtrip: reken op lange dagen achter het stuur.', 'road-10': 'Lange roadtrip: veel dagen met maar een paar uur rijden.',
+  'sf-1': 'Eén dag San Francisco: aankomen, slapen en naar het vliegveld.', 'sf-5': 'Vijf dagen San Francisco, met tijd voor een dag Big Sur.', 'sf-6': 'Zes dagen Bay Area. Ruimte voor Big Sur en een dag Napa of Sausalito.'
 };
 
 /* ------------------------------------------------------------------ share */
@@ -1255,7 +1259,7 @@ function share() {
   var r = R.routes[S.route], c = carById(S.car);
   var text = 'Mijn plan voor de roadtrip: ' + r.name + ' · ' + P.total + ' dagen (' + S.n.road + ' op de weg) · ' + c.n + '. Bekijk het hier:';
   function sheet() {
-    openSheet('<div class="sh-pad sh-plain"><div class="over">Stemlokaal</div><h2 class="h1">Deel je plan</h2><p class="lead">' + esc(text) + '</p>' +
+    openSheet('<div class="sh-pad sh-plain"><div class="over">Delen</div><h2 class="h1">Deel je plan</h2><p class="lead">' + esc(text) + '</p>' +
       '<div class="sh-actions"><a class="btn pri block" href="https://wa.me/?text=' + encodeURIComponent(text + ' ' + url) + '" target="_blank" rel="noopener">Delen via WhatsApp</a>' +
       '<button class="btn block" data-copy="' + esc(url) + '">Kopieer link</button></div></div>');
   }
@@ -1273,7 +1277,7 @@ function openMenu() {
   openSheet(h);
 }
 function openPlate() {
-  var h = '<div class="sh-pad sh-plain"><div class="over">Garage</div><h2 class="h1">Eigen nummerplaat</h2><p class="lead">Maximaal 7 tekens. Sommige teksten doen iets geks…</p>' +
+  var h = '<div class="sh-pad sh-plain"><div class="over">Garage</div><h2 class="h1">Eigen nummerplaat</h2><p class="lead">Maximaal 7 tekens. Een paar teksten ontgrendelen een geheim.</p>' +
     '<form class="plate-edit" id="plate-form"><input id="plate-in" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" value="' + esc(S.plate) + '" aria-label="Tekst nummerplaat"><button class="btn pri" type="submit">Zet erop</button></form></div>';
   openSheet(h);
   setTimeout(function () { var i = $('#plate-in'); if (i) { i.focus(); i.select(); } }, 300);
@@ -1310,7 +1314,7 @@ function renderCount() {
 function changed() { save(); render(); }
 function syncTodo(id, on) { var i = S.todo.indexOf(id); if (on && i < 0) S.todo.push(id); if (!on && i >= 0) S.todo.splice(i, 1); }
 function missionPassed() {
-  var el = document.createElement('div'); el.className = 'passed'; el.innerHTML = '<b>Missie geslaagd!</b><span>Alles geregeld · respect +</span>';
+  var el = document.createElement('div'); el.className = 'passed'; el.innerHTML = '<b>Missie geslaagd!</b><span>Alle to-do’s zijn afgevinkt</span>';
   document.body.appendChild(el); horn(); setTimeout(function () { el.remove(); }, 3600);
 }
 
@@ -1467,7 +1471,7 @@ window.addEventListener('scroll', function () { $('.top').classList.toggle('scro
 document.addEventListener('DOMContentLoaded', function () {
   // static icons
   $$('[data-i]').forEach(function (el) { el.insertAdjacentHTML('afterbegin', I[el.getAttribute('data-i')]); });
-  $('#hero-crew').innerHTML = R.crew.map(function (p) { return '<i style="background:' + p.color + '" title="' + esc(p.name) + '">' + p.name[0] + '</i>'; }).join('');
+  $('#hero-crew').innerHTML = R.crew.map(function (p) { return '<i style="background:' + p.color + '" title="' + esc(p.name) + '">' + crewIcon(p) + '</i>'; }).join('');
   var hsh = location.hash.replace('#', '');
   if (hsh.indexOf('p=') === 0) { if (readCode(hsh.slice(2))) setTimeout(function () { toast('📬 Gedeeld plan geladen'); }, 400); hsh = 'plan'; }
   var spBack = /[?&](code|error)=/.test(location.search);
