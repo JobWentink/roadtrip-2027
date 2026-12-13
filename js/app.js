@@ -36,9 +36,9 @@ var I = (function () {
 
 /* ------------------------------------------------------------------ state */
 var KEY = 'rt27:v4';
-var LIM = { nyc: [0, 5], sea: [1, 5], road: [4, 10], sf: [1, 6] };
+var LIM = { nyc: [0, 5], sea: [1, 5], road: [4, 14], sf: [1, 6] };
 var SEGS = ['nyc', 'sea', 'road', 'sf'];
-var DEF = { route: 'C', n: { nyc: 3, sea: 3, road: 8, sf: 4 }, car: 'ram', stay: 'mid', seaHome: true, plate: 'YALL 27', todo: [], eggs: [],
+var DEF = { route: 'C', n: { nyc: 3, sea: 2, road: 8, sf: 3 }, car: 'ram', stay: 'mid', seaHome: true, plate: 'YALL 27', todo: [], eggs: [],
   dep: R.flights.out.date, ret: R.flights.back.date, lock: true, domBooked: false, rn: [], station: 'yall', mig: 0 };
 var S = (function () {
   var s; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { s = null; }
@@ -52,13 +52,14 @@ function sanitize(s) {
   Object.keys(LIM).forEach(function (k) { var v = +s.n[k]; if (!(v >= LIM[k][0] && v <= LIM[k][1])) v = DEF.n[k]; s.n[k] = Math.round(v); });
   if (!Array.isArray(s.todo)) s.todo = []; if (!Array.isArray(s.eggs)) s.eggs = []; if (!Array.isArray(s.rn)) s.rn = [];
   s.plate = String(s.plate || DEF.plate).toUpperCase().slice(0, 8);
+  if ((s.mig || 0) < 2) { if (s.ret === '2027-05-09') s.ret = DEF.ret; s.mig = 2; } // KLM-boeking: terug op 7 mei
   if (!/^\d{4}-\d\d-\d\d$/.test(s.dep) || isNaN(pd(s.dep))) s.dep = DEF.dep;
   if (!/^\d{4}-\d\d-\d\d$/.test(s.ret) || isNaN(pd(s.ret))) s.ret = DEF.ret;
   var T = tripLen(s); if (T < minSum(s) || T > maxSum(s)) { s.dep = DEF.dep; s.ret = DEF.ret; }
   s.lock = s.lock !== false;
   if (s.lock && s.n.nyc < 1) s.n.nyc = 1;
   if (s.lock) fitTotal(s);
-  if (!s.mig) { s.mig = 1; if (s.todo.indexOf('t1') < 0) s.todo.push('t1'); } // oceaanticket is geboekt
+  if (s.todo.indexOf('t1') < 0 && !s.t1seen) { s.todo.push('t1'); s.t1seen = 1; } // oceaanticket is geboekt
   s.domBooked = !!s.domBooked;
   if (!R.stations.some(function (x) { return x.id === s.station; })) s.station = 'yall';
   return s;
@@ -170,6 +171,14 @@ function roadDays(route, n) {
       list.splice(i + 1, 0, { id: e.id, d: R.days[e.id], stay: true, bonus: true });
     }
   });
+  var free = 0;
+  while (list.length < n) {
+    var bi = -1, bh2 = -1;
+    list.forEach(function (x, k) { if (k < list.length - 1 && !x.merged && !x.free && !(list[k + 1] && (list[k + 1].free || isRest(list[k + 1]))) && x.d.h > bh2) { bh2 = x.d.h; bi = k; } });
+    if (bi < 0) list.forEach(function (x, k) { if (k < list.length - 1 && !x.merged && !x.free && !(list[k + 1] && list[k + 1].free) && x.d.h > bh2) { bh2 = x.d.h; bi = k; } });
+    if (bi < 0) break;
+    list.splice(bi + 1, 0, freeDay(list[bi], ++free));
+  }
   while (list.length > n) {
     var ri = -1; list.forEach(function (x, k) { if (ri < 0 && isRest(x)) ri = k; });
     if (ri >= 0) { list.splice(ri, 1); continue; }
@@ -178,6 +187,15 @@ function roadDays(route, n) {
     list.splice(best, 2, mergeDays(list[best], list[best + 1]));
   }
   return list;
+}
+function freeDay(x, k) {
+  var d = x.d, town = d.town || 'onderweg';
+  var ideas = (d.st || []).filter(function (id) { return R.pois[id]; }).slice(-4).map(function (id) { return R.pois[id].n + ': ' + R.pois[id].d; });
+  return { id: 'free' + k + '-' + x.id, free: true, stay: true, bonus: true, d: {
+    t: 'Vrije dag in ' + town, s: 'Uitslapen, was draaien en de omgeving in',
+    b: [['Ideeën', ideas.length ? ideas : ['Geen plannen. Slaap uit en kijk wat er in de buurt is.']]],
+    sl: (d.sl || town).replace(/\s*\(.*\)$/, '') + ' (extra nacht)', sx: '', n: [['tip', 'Vrije dag: koffers blijven staan en je rijdt hooguit een uurtje.']],
+    mi: 20, h: 0.5, art: d.art, st: (d.st || []).slice(-4), a: d.z, z: d.z, town: d.town, p: '' } };
 }
 var P = null; // current plan cache
 function buildPlan() {
@@ -188,7 +206,7 @@ function buildPlan() {
   sea.forEach(function (id) { push('sea', id, R.days[id]); });
   var from = 'Seattle';
   roadDays(S.route, n.road).forEach(function (x) {
-    push('road', x.id, x.d, { from: from, merged: !!x.merged, stay: !!x.stay, bonus: !!x.bonus });
+    push('road', x.id, x.d, { from: from, merged: !!x.merged, stay: !!x.stay, bonus: !!x.bonus, free: !!x.free });
     from = x.d.town || from;
   });
   R.seq.sf[n.sf].forEach(function (id) { push('sf', id, R.days[id]); });
@@ -233,18 +251,19 @@ function costs() {
   var parks = Math.min(fees, C.pass);
   var nyc = n.nyc * C.nycNight, sea = S.seaHome ? 0 : n.sea * C.seaNight, road = (n.road - 1) * C.road[S.stay], sf = n.sf * C.sf[S.stay];
   var shared = carC + fuel + parks + C.tolls + road + sf + sea;
-  var daysJC = P.total - 1, daysL = n.road + n.sf, buf = 1 + C.buffer / 100;
+  var daysJC = P.total - 1, daysL = n.nyc > 0 ? P.total - 1 : n.sea + n.road + n.sf, buf = 1 + C.buffer / 100;
   var flJC = C.ocean + (n.nyc > 0 ? C.ns : 0);
   var food = C.food + C.act;
-  var jc = (nyc / NA + shared / NT + food * daysJC) / fx * buf + flJC;
-  var l = (shared / NT + food * daysL) / fx * buf + C.laurens;
+  var jc = (nyc / NT + shared / NT + food * daysJC) / fx * buf + flJC;
+  var flL = C.laurens + (n.nyc > 0 ? C.lny + C.ns : 0);
+  var l = ((n.nyc > 0 ? nyc / NT : 0) + shared / NT + food * daysL) / fx * buf + flL;
   var rows = [
-    ['✈️ Vluchten', 'Oceaanticket' + (n.nyc > 0 ? ', New York → Seattle' : '') + ' en Laurens terug', (flJC * NA + C.laurens), true],
+    ['✈️ Vluchten', 'KLM heen en terug' + (n.nyc > 0 ? ', New York → Seattle en de vluchten van Laurens' : ' en de terugvlucht van Laurens'), (flJC * NA + flL), true],
     ['🛻 Huurauto', car.n + ' · ' + plural(rent, 'dag', 'dagen') + ', one-way en belastingen', carC / fx],
     [car.kwh ? '⚡ Stroom' : '⛽ Benzine', '± ' + nf(km(mi)) + ' km', fuel / fx],
     ['🛏️ Onderweg', plural(n.road - 1, 'nacht', 'nachten') + ' · ' + { budget: 'motels', mid: 'hotels', comfort: 'lodges & B&B’s' }[S.stay], road / fx],
     ['🌉 San Francisco', plural(n.sf, 'nacht', 'nachten'), sf / fx],
-    n.nyc ? ['🗽 New York', plural(n.nyc, 'nacht', 'nachten') + ' · zonder Laurens', nyc / fx] : null,
+    n.nyc ? ['🗽 New York', plural(n.nyc, 'nacht', 'nachten') + ' · met z’n vieren', nyc / fx] : null,
     ['☕ Seattle', S.seaHome ? 'Bij Laurens: gratis' : plural(n.sea, 'nacht', 'nachten') + ' hotel', sea / fx],
     ['🏞️ Parken', fees > C.pass ? 'Jaarpas (America the Beautiful)' : 'Losse toegang', parks / fx],
     ['🍔 Eten & doen', '± $' + food + ' p.p. per dag, incl. fooi', food * (daysJC * NA + daysL) / fx],
@@ -496,9 +515,9 @@ function domDate() { var f = firstOf('sea'); return f ? f.date : null; }
 function renderFlights() {
   var n = S.n, dd = domDate(), back = pd(S.ret);
   var rows = [
-    [I.plane, 'AMS → ' + (n.nyc ? 'NYC' : 'SEA'), fD(pd(S.dep)), '<span class="ok">✓ geboekt</span>'],
+    [I.plane, 'AMS → ' + (n.nyc ? 'NYC' : 'SEA'), fD(pd(S.dep)) + (S.dep === R.flights.out.date ? ' · ' + R.flights.out.dep : ''), '<span class="ok">✓ geboekt</span>'],
     n.nyc ? [I.plane, 'NYC → SEA', dd ? fD(dd) : '', S.domBooked ? '<span class="ok">✓ geboekt</span>' : '<span class="todo-b">nog boeken</span>'] : null,
-    [I.plane, 'SFO → AMS', fD(back), '<span class="ok">✓ geboekt</span>']
+    [I.plane, 'SFO → AMS', fD(back) + (S.ret === R.flights.back.date ? ' · ' + R.flights.back.dep : ''), '<span class="ok">✓ geboekt</span>']
   ].filter(Boolean);
   $('#flights').innerHTML = rows.map(function (r) { return '<span class="fl"><i>' + r[0] + '</i><b>' + r[1] + '</b><small>' + r[2] + '</small>' + r[3] + '</span>'; }).join('') + '<span class="go">' + I.right + '</span>';
 }
@@ -510,8 +529,8 @@ function renderDuration() {
   $('#tbar').innerHTML = segBar(false);
   $('#truler').innerHTML = '<span>' + fD(P.start) + '</span><span>' + fD(P.end) + '</span>';
   var rows = [
-    ['nyc', 'New York', n.nyc ? namesAms() + ' · ' + plural(n.nyc, 'nacht', 'nachten') : 'Overslaan: rechtstreeks naar Seattle'],
-    ['sea', 'Seattle', 'Laurens sluit aan'],
+    ['nyc', 'New York', n.nyc ? 'Met z’n vieren · ' + plural(n.nyc, 'nacht', 'nachten') : 'Overslaan: rechtstreeks naar Seattle'],
+    ['sea', 'Seattle', 'Logeren bij Laurens'],
     ['road', 'Roadtrip', hrs(P.h) + ' rijden · ' + nf(km(P.mi)) + ' km'],
     ['sf', 'San Francisco', 'Laatste dag = vliegdag naar huis']
   ];
@@ -533,7 +552,7 @@ function renderSuggest() {
 }
 function stops() { // every place you sleep, in order
   var L = [], n = S.n;
-  if (n.nyc) { var f = firstOf('nyc'); L.push({ key: 'nyc', town: 'New York', pl: place('New York'), nights: n.nyc, from: f.date, days: P.days.filter(function (x) { return x.seg === 'nyc'; }), art: 'nyc', adults: crewAms().length, seg: 'nyc' }); }
+  if (n.nyc) { var f = firstOf('nyc'); L.push({ key: 'nyc', town: 'New York', pl: place('New York'), nights: n.nyc, from: f.date, days: P.days.filter(function (x) { return x.seg === 'nyc'; }), art: 'nyc', adults: R.crew.length, seg: 'nyc' }); }
   var s0 = firstOf('sea');
   L.push({ key: 'sea', town: 'Seattle', pl: place('Seattle'), nights: n.sea, from: s0.date, days: P.days.filter(function (x) { return x.seg === 'sea'; }), art: 'seattle', adults: R.crew.length, seg: 'sea', home: S.seaHome });
   P.groups.forEach(function (g, i) {
@@ -987,7 +1006,7 @@ function renderBudget() {
   var k = costs(), crew = R.crew;
   $('#ppl').innerHTML = crew.map(function (p) {
     var amt = p.id === 'L' ? k.l : k.jc;
-    var sub = p.id === 'L' ? 'Vanaf Seattle · ' + plural(S.n.road + S.n.sf, 'dag', 'dagen') + ' mee' : 'Alles incl. vluchten · ' + plural(P.total, 'dag', 'dagen');
+    var sub = p.id === 'L' ? 'Vliegt vanuit Seattle · ' + plural(P.total - 1, 'dag', 'dagen') : 'Alles incl. vluchten · ' + plural(P.total, 'dag', 'dagen');
     return '<div class="person card"><span class="av" style="background:' + p.color + '">' + crewIcon(p) + '</span><span class="nm">' + esc(p.name) + '<small>' + sub + '</small></span><span class="amt">' + eur(amt) + '</span></div>';
   }).join('');
   $$('#stay-seg button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-stay') === S.stay)); });
@@ -1061,20 +1080,20 @@ window.addEventListener('popstate', function () {
 /* ------------------------------------------------------------------ flights */
 function yymmdd(d) { return iso(d).slice(2).replace(/-/g, ''); }
 function openFlights() {
-  var dd = domDate(), h = '<div class="sh-hero"><img src="' + img('flight') + '" alt=""></div><div class="sh-head"><div class="over">Vluchten</div><h2 class="h1">Heen & terug</h2><p class="lead">De vluchten over de oceaan zijn geboekt. Verandert een datum, dan rekent de app de dagen opnieuw uit.</p></div><div class="sh-pad">';
+  var dd = domDate(), h = '<div class="sh-hero"><img src="' + img('flight') + '" alt=""></div><div class="sh-head"><div class="over">Vluchten</div><h2 class="h1">Heen & terug</h2><p class="lead">Geboekt bij KLM. Verandert een datum, dan rekent de app de dagen opnieuw uit.</p></div><div class="sh-pad">';
   h += '<div class="fl-edit card"><label><span>✈️ Heen · Amsterdam → ' + (S.n.nyc ? 'New York' : 'Seattle') + '</span><input type="date" id="f-dep" value="' + S.dep + '" min="2027-01-01" max="2027-12-31"></label>' +
     '<label><span>✈️ Terug · San Francisco → Amsterdam</span><input type="date" id="f-ret" value="' + S.ret + '" min="2027-01-01" max="2027-12-31"></label>' +
-    '<p class="small mute" style="margin:6px 2px 0">Landing in Amsterdam: ' + fDL(addD(pd(S.ret), 1)) + ' (nachtvlucht). Klopt een datum niet met jullie boeking? Pas hem hier aan.</p></div>';
+    '<p class="small mute" style="margin:6px 2px 0">' + (S.dep === R.flights.out.date ? 'Heen: ' + R.flights.out.dep + ' vanaf Schiphol, landing JFK ' + R.flights.out.arr + '. ' : '') + (S.ret === R.flights.back.date ? 'Terug: ' + R.flights.back.dep + ' vanaf SFO, landing Schiphol ' + fDL(addD(pd(S.ret), 1)) + ' om ' + R.flights.back.arr + '.' : 'Landing in Amsterdam: ' + fDL(addD(pd(S.ret), 1)) + '.') + ' Klopt een datum niet met jullie boeking? Pas hem hier aan.</p></div>';
   h += '<button class="toggle card" id="lock-t" role="switch" aria-checked="' + S.lock + '" style="margin-top:10px"><span>Data liggen vast<small>Dag erbij = elders een dag eraf</small></span><span class="sw"></span></button>';
   if (S.n.nyc && dd) {
-    var q = 'https://www.skyscanner.nl/transport/vluchten/nyca/sea/' + yymmdd(dd) + '/?adultsv2=' + crewAms().length + '&cabinclass=economy&rtn=0';
-    var g = 'https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights from New York to Seattle on ' + iso(dd) + ' one way ' + crewAms().length + ' adults');
-    h += '<h3 class="over" style="margin:26px 0 8px">Nog te boeken</h3><div class="card dom"><div class="dom-h"><b>New York → Seattle</b><span>' + fDL(dd) + ' · 2 personen</span></div>' +
-      '<p class="small mute">Rechtstreeks ± 6 uur (Alaska, Delta, JetBlue vanaf JFK of Newark). Vroeg vliegen = ’s middags al bij Laurens. Dag verschuiven? Gebruik de knoppen bij New York en Seattle in Plan.</p>' +
+    var q = 'https://www.skyscanner.nl/transport/vluchten/nyca/sea/' + yymmdd(dd) + '/?adultsv2=' + R.crew.length + '&cabinclass=economy&rtn=0';
+    var g = 'https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights from New York to Seattle on ' + iso(dd) + ' one way ' + R.crew.length + ' adults');
+    h += '<h3 class="over" style="margin:26px 0 8px">Nog te boeken</h3><div class="card dom"><div class="dom-h"><b>New York → Seattle</b><span>' + fDL(dd) + ' · ' + plural(R.crew.length, 'persoon', 'personen') + '</span></div>' +
+      '<p class="small mute">Rechtstreeks ± 6 uur (Alaska, Delta, JetBlue vanaf JFK of Newark). Vroeg vliegen = ’s middags al in Seattle. Dag verschuiven? Gebruik de knoppen bij New York en Seattle in Plan.</p>' +
       '<div class="hotels"><a class="btn pri" href="' + q + '" target="_blank" rel="noopener">Skyscanner</a><a class="btn" href="' + g + '" target="_blank" rel="noopener">Google Flights</a></div>' +
       '<button class="toggle" id="dom-t" role="switch" aria-checked="' + S.domBooked + '"><span>Geboekt<small>Vink aan zodra de tickets binnen zijn</small></span><span class="sw"></span></button></div>';
   }
-  h += '<div class="note"><span class="ic">🧑‍🎓</span><span>Laurens vliegt zelf terug van San Francisco naar Seattle.</span></div></div>';
+  h += '<div class="note"><span class="ic">🧑‍🎓</span><span>' + (S.n.nyc ? 'Laurens vliegt zelf van Seattle naar New York en sluit daar aan. ' : '') + 'Na de reis vliegt hij van San Francisco terug naar Seattle.</span></div></div>';
   openSheet(h, { type: 'flights' });
 }
 function setDates(dep, ret) {
@@ -1241,7 +1260,7 @@ function logoTap() {
 }
 var quips = {
   'nyc-0': 'Geen New York: jullie vliegen rechtstreeks naar Seattle.', 'nyc-5': 'Vijf dagen New York. Genoeg tijd voor Brooklyn en een middag Coney Island.',
-  'sea-1': 'Eén dag Seattle: Laurens ophalen en de volgende ochtend door.', 'sea-5': 'Vijf dagen Seattle, met ruimte voor een dagtrip.',
+  'sea-1': 'Eén dag Seattle: landen, slapen bij Laurens en de volgende ochtend de weg op.', 'sea-5': 'Vijf dagen Seattle, met ruimte voor een dagtrip.',
   'road-4': 'Korte roadtrip: reken op lange dagen achter het stuur.', 'road-10': 'Lange roadtrip: veel dagen met maar een paar uur rijden.',
   'sf-1': 'Eén dag San Francisco: aankomen, slapen en naar het vliegveld.', 'sf-5': 'Vijf dagen San Francisco, met tijd voor een dag Big Sur.', 'sf-6': 'Zes dagen Bay Area. Ruimte voor Big Sur en een dag Napa of Sausalito.'
 };
@@ -1333,7 +1352,7 @@ var SLIDES = [
   { a: 'seattle', t: 'Elliott Bay', p: 'Seattle', f: [.7, .34] },
   { a: 'redwoods', t: 'Avenue of the Giants', p: 'Humboldt County', f: [.4, .6] }
 ];
-var LN = { i: 0, layer: 0, t: 0, tips: [], shown: 0, at: 0, DUR: 5200 };
+var LN = { i: 0, layer: 0, t: 0, tips: [], shown: 0, at: 0, DUR: 8500, PAN: .2 };
 function lnPlace(im, s, d) {
   var W = innerWidth, H = innerHeight, r = (im.naturalWidth || 3) / (im.naturalHeight || 2), w, h;
   if (W / H < r) { h = H; w = H * r; } else { w = W; h = W / r; }
@@ -1343,16 +1362,18 @@ function lnPlace(im, s, d) {
     return 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + sc + ')';
   }
   if (im._anim) im._anim.cancel();
-  var z = LN.shown % 2 ? [1.16, 1.04] : [1.04, 1.14];
-  if (im.animate) im._anim = im.animate([{ transform: at(s.f[0], z[0]) }, { transform: at(s.f[1], z[1]) }], { duration: d, easing: 'linear', fill: 'forwards' });
-  else im.style.transform = at(s.f[1], z[1]);
+  // gentle Ken Burns: only a short stretch of the planned pan, and a light zoom
+  var mid = (s.f[0] + s.f[1]) / 2, f0 = mid + (s.f[0] - mid) * LN.PAN, f1 = mid + (s.f[1] - mid) * LN.PAN;
+  var z = LN.shown % 2 ? [1.075, 1.04] : [1.04, 1.075];
+  if (im.animate) im._anim = im.animate([{ transform: at(f0, z[0]) }, { transform: at(f1, z[1]) }], { duration: d, easing: 'cubic-bezier(.45,.05,.55,.95)', fill: 'forwards' });
+  else im.style.transform = at(f1, z[1]);
 }
 function lnShow() {
   var el = $('#launch'); if (!el.classList.contains('on') || el.classList.contains('out')) return;
   var s = SLIDES[LN.i % SLIDES.length], imgs = $$('#ln-stage img'), im = imgs[LN.layer], old = imgs[1 - LN.layer];
   var go = function () {
     if (!el.classList.contains('on') || el.classList.contains('out')) return;
-    lnPlace(im, s, LN.DUR + 1800);
+    lnPlace(im, s, LN.DUR + 3000);
     im.classList.add('on'); old.classList.remove('on');
     var loc = $('#ln-loc'); loc.innerHTML = '<small>' + esc(s.p) + '</small>' + esc(s.t); loc.classList.remove('in'); void loc.offsetWidth; loc.classList.add('in');
     if (LN.shown) {

@@ -493,7 +493,7 @@ code{font:13px ui-monospace,Menlo,monospace;color:var(--yellow)}
 .launch.on{display:block}
 .launch.gone{display:none!important}
 .ln-stage{position:absolute;inset:0;overflow:hidden}
-.ln-stage img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;opacity:0;transition:opacity 1.6s cubic-bezier(.4,0,.2,1);will-change:transform,opacity;backface-visibility:hidden}
+.ln-stage img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;opacity:0;transition:opacity 2.8s cubic-bezier(.4,0,.2,1);will-change:transform,opacity;backface-visibility:hidden}
 .ln-stage img.on{opacity:1}
 .ln-fx{position:absolute;inset:0;pointer-events:none;
  background:
