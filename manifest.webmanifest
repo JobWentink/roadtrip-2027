@@ -1,7 +1,7 @@
 {
  "name": "West Coast Roadtrip 2027",
  "short_name": "Roadtrip 27",
- "description": "Planner voor de roadtrip van Joy, Coenraad en Laurens: New York, Seattle, de Pacific Coast en San Francisco.",
+ "description": "Plan de roadtrip van Joy, Coenraad en Laurens: route, dagen, wagen en budget.",
  "lang": "nl",
  "dir": "ltr",
  "id": "./",
@@ -9,8 +9,8 @@
  "scope": "./",
  "display": "standalone",
  "orientation": "any",
- "background_color": "#06080c",
- "theme_color": "#06080c",
+ "background_color": "#08090e",
+ "theme_color": "#08090e",
  "categories": [
   "travel",
   "navigation"
@@ -37,19 +37,19 @@
  ],
  "shortcuts": [
   {
-   "name": "Truck Stop",
-   "short_name": "Truck Stop",
-   "url": "./#truck"
-  },
-  {
-   "name": "Kaart",
-   "short_name": "Kaart",
-   "url": "./#map"
-  },
-  {
    "name": "Dagplanning",
    "short_name": "Dagen",
-   "url": "./#days"
+   "url": "./#dagen"
+  },
+  {
+   "name": "Garage",
+   "short_name": "Garage",
+   "url": "./#garage"
+  },
+  {
+   "name": "Budget",
+   "short_name": "Budget",
+   "url": "./#budget"
   }
  ]
 }
